@@ -1,4 +1,8 @@
-"""PlatformIO pre-build script: gzip ../web/* into include/web_assets.h for the Teensy firmware."""
+"""PlatformIO pre-build script: gzip ../web/* into web_assets.h for the Teensy firmware.
+
+The header goes into the build directory (not include/): a new file in include/ changes PlatformIO's
+project hash and makes the next build of another environment wipe all build output.
+"""
 import gzip
 import os
 
@@ -16,7 +20,9 @@ MIME = {
 
 project = env.subst("$PROJECT_DIR")  # noqa: F821
 web_dir = os.path.normpath(os.path.join(project, "..", "web"))
-out_path = os.path.join(project, "include", "web_assets.h")
+out_dir = os.path.join(env.subst("$BUILD_DIR"), "generated")  # noqa: F821
+out_path = os.path.join(out_dir, "web_assets.h")
+env.Append(CPPPATH=[out_dir])  # noqa: F821
 
 files = []
 for root, _, names in os.walk(web_dir):

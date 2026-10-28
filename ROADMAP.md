@@ -88,3 +88,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.1 | 2026-10-28 | iOS app: cue list, follow, channel levels (CI-built IPA) |
 | ios-final | 2026-10-28 | Last iOS version, archived on branch `ios-app` |
 | v0.2 | 2026-10-28 | Teensy web bridge: read-only Eos, sACN levels, follow-spot notes, 4-mode web UI |
+| v0.2.1 | 2026-10-28 | Same as v0.2 + CI fix so the release contains the firmware (v0.2 has no release files) |

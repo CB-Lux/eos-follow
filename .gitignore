@@ -1,6 +1,5 @@
 # PlatformIO
 firmware/.pio/
-firmware/include/web_assets.h
 firmware/bridge-data/
 
 # Python
