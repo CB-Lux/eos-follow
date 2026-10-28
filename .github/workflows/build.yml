@@ -1,0 +1,31 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Protocol tests (EosKit)
+        working-directory: EosKit
+        run: swift test
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen
+
+      - name: Build iOS app (simulator, unsigned)
+        run: |
+          xcodebuild build \
+            -project EosFollow.xcodeproj \
+            -scheme EosFollow \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            | tail -n 100
+          exit ${PIPESTATUS[0]}
