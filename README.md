@@ -3,18 +3,25 @@
 iPhone/iPad remote display for ETC Eos: shows the active cue list (number, label, up/down times,
 delay, follow/hang) and follows the active cue, plus a panel with live intensities of chosen channels.
 
-## Build (on a Mac with Xcode 15+)
+## Install on iPhone / iPad (no Mac, no paid Apple account)
+
+GitHub Actions builds an **unsigned IPA** on every push:
+- newest build: GitHub › Releases › **latest** › `EosFollow.ipa`
+- fixed versions: GitHub › Releases › `v0.2`, `v1.0`, …
+
+Download the IPA on the device and open it with **SideStore** (signed with your free Apple ID,
+refreshed every 7 days by SideStore) or import it into **LiveContainer** (no 3-app limit, the app
+does not expire on its own). The repo is private, so download while logged in to GitHub in Safari.
+
+## Build locally (optional, Mac with Xcode 15+)
 
 ```sh
 brew install xcodegen
-cd "Follow App"
 xcodegen            # creates EosFollow.xcodeproj
 open EosFollow.xcodeproj
 ```
-In Xcode: select the *EosFollow* target › Signing & Capabilities › choose your Team
-(and change the bundle id `com.example.eosfollow` if needed), then run on a simulator or device.
-
-Protocol tests: `cd EosKit && swift test` (or open `EosKit/Package.swift` in Xcode and press ⌘U).
+A free "Personal Team" in Xcode is enough to run on your own device. Protocol tests:
+`cd EosKit && swift test`.
 
 ## Console setup
 

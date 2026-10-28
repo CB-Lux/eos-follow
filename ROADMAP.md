@@ -13,21 +13,24 @@ _Last updated: 2026-10-28_
 - [x] XcodeGen project (`project.yml`)
 - [x] Git repository + GitHub
 - [x] GitHub Actions: runs `swift test` and builds the app on macOS on every push
+- [x] CI produces unsigned IPA → GitHub Release `latest` (every push to main) and `vX.Y` (tags)
 
-## Phase 1 – First build (needs Mac or green CI)
+## Phase 1 – First build (no Mac needed)
+- [ ] Repo pushed to GitHub
 - [ ] CI build passes (GitHub › Actions tab) – fix compile errors if any
-- [ ] `swift test` passes in `EosKit`
-- [ ] `xcodegen` + open in Xcode, set signing Team
-- [ ] App launches in iPhone simulator
-- [ ] App launches in iPad simulator (side-by-side layout)
-- [ ] App installs on a real iPhone/iPad
+- [ ] `swift test` passes in `EosKit` (in CI)
+- [ ] IPA appears under Releases › latest
+- [ ] IPA installs via SideStore on iPhone
+- [ ] IPA runs inside LiveContainer
+- [ ] App launches on iPad (side-by-side layout)
+- [ ] Local Network permission works under SideStore / LiveContainer
 
 ## Phase 2 – Test with Eos Nomad (Mac/PC)
 Setup: Setup › System › Show Control › OSC › enable OSC TCP, format 1.1 (port 3037).
 
 **Connection**
 - [ ] Connects with console IP, status badge turns green
-- [ ] iOS "Local Network" permission prompt appears and works
+- [ ] iOS "Local Network" permission prompt appears and works (also inside LiveContainer)
 - [ ] Reconnects after Nomad is closed and reopened
 - [ ] Reconnects after the app was in background
 - [ ] Show name appears in title
@@ -74,14 +77,14 @@ Setup: Setup › System › Show Control › OSC › enable OSC TCP, format 1.1 
 - [ ] Bigger "stage manager" mode: only current + next cue, very large text
 - [ ] Channel groups (named sets of channels), reorder tiles
 - [ ] Show other parameters (color swatch, focus) for channels
-- [ ] Optional real-time levels via sACN (needs Apple multicast entitlement)
+- [ ] ~~Real-time levels via sACN~~ – not possible: needs Apple's multicast entitlement (paid account only)
 - [ ] App icon and launch screen
 - [ ] Landscape tweaks for iPhone
 
-## Phase 5 – Distribution
-- [ ] Apple Developer account
-- [ ] TestFlight build for the team
-- [ ] (optional) App Store release
+## Phase 5 – Distribution (free, no Apple Developer account)
+- [ ] Tag `v1.0` → permanent IPA release
+- [ ] Short install guide for the team (SideStore / LiveContainer)
+- [ ] (optional) SideStore source (`apps.json`) for one-tap updates – needs a public repo or public IPA hosting
 
 ---
 
@@ -92,3 +95,4 @@ To go back: GitHub › Commits / Tags, or `git checkout <tag>`.
 | Version | Date | Notes |
 |---|---|---|
 | v0.1 | 2026-10-28 | First complete code (untested): cue list, follow, channel grid, settings, CI |
+| – | 2026-10-28 | Distribution switched to unsigned IPA for SideStore / LiveContainer |

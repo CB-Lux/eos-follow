@@ -18,7 +18,9 @@ xcodebuild build -project EosFollow.xcodeproj -scheme EosFollow \
   -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
 ```
 
-The main dev machine is Linux with **no Swift toolchain**, so nothing compiles locally. Compile and test verification comes from GitHub Actions (`.github/workflows/build.yml`, macOS runner). It runs `swift test`, `xcodegen` and the `xcodebuild` above on every push. Write Swift carefully, and say plainly when a change is unverified.
+The main dev machine is Linux with **no Swift toolchain**, so nothing compiles locally. Compile and test verification comes from GitHub Actions (`.github/workflows/build.yml`, macOS runner). On every push it runs `swift test`, `xcodegen` and an unsigned device build, then packages `EosFollow.ipa`. Write Swift carefully, and say plainly when a change is unverified.
+
+**Distribution:** the user never pays Apple. The app is sideloaded with SideStore / LiveContainer using a free Apple ID. CI publishes the unsigned IPA to the GitHub Release `latest` on each push to `main`, and to a `vX.Y` release on version tags. Don't add anything that needs a paid account or special entitlements (multicast, push, App Groups, iCloud, TestFlight).
 
 The project is pinned to `SWIFT_VERSION 5.9` (Swift 5 language mode, not Swift 6 strict concurrency).
 
@@ -40,7 +42,7 @@ Key Eos behaviors the design depends on:
 - **Startup sequence.** On connect, the store sends `/eos/user=<oscUser>`, `/eos/subscribe=1` and a ping, then fetches cues. It pings every 5 s and reconnects if nothing has arrived for 15 s.
 - **Cue fetch.** Fetching asks for the cue count first, then requests each cue one by one by index. The new cues are collected separately and only shown once all of them have arrived. Any `/eos/out/notify/cue/<list>` triggers a debounced full re-fetch.
 - **Showing the active list.** With `cueList == 0`, the displayed list switches to whichever list the active cue belongs to.
-- **Channel levels are polled.** Eos has no OSC way to ask a channel's level, so `ChannelPoller` selects each channel in turn (`/eos/chan`) and reads back the implicit `active/chan` text and the intensity wheel. It does this on a **dedicated OSC user**, so the operator's command line is untouched. Wheel values are matched to the channel named in the last `active/chan` message.
+- **Channel levels are polled** (sACN is ruled out: the multicast entitlement needs a paid account). Eos has no OSC way to ask a channel's level, so `ChannelPoller` selects each channel in turn (`/eos/chan`) and reads back the implicit `active/chan` text and the intensity wheel. It does this on a **dedicated OSC user**, so the operator's command line is untouched. Wheel values are matched to the channel named in the last `active/chan` message.
 
 ## Unverified assumptions
 
@@ -51,5 +53,5 @@ These come from forum posts and memory, not ETC docs, and are flagged ⚠ in `RO
 
 ## Workflow
 
-- After every change: update `ROADMAP.md` (tick items, bump "Last updated", add milestone rows), commit to `main`, push to GitHub (`CB-Lux/eos-follow`, private), and tag milestones (`v0.1`, `v0.2`, …). The user wants every version recoverable and GitHub always current.
+- After every change: update `ROADMAP.md` (tick items, bump "Last updated", add milestone rows), commit to `main`, push to GitHub (`CB-Lux/eos-follow`, private), and tag milestones (`v0.1`, `v0.2`, …). Pushing the tag publishes that version's IPA. The user wants every version recoverable and GitHub always current.
 - UI mockup (Design canvas): https://claude.ai/artifact/Ld4TZCQm4rEqctepVoPUS2. When changing the UI, update the mockup too.
