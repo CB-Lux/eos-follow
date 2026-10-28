@@ -8,7 +8,7 @@ _Last updated: 2026-10-28_
 
 ## Phase A – iOS app (archived)
 - [x] SwiftUI app: cue list + follow, channel levels, settings. Kept on branch `ios-app`, tag `ios-final`
-- [x] UI mockup (iPad, iPhone, Settings): https://claude.ai/artifact/Ld4TZCQm4rEqctepVoPUS2
+- [x] UI mockup (iPad, iPhone, Settings): https://claude.ai/artifact/Ld4TZCQm4rEqctepVoPUS2 (page "iOS (archived)")
 - Replaced by the web bridge (no sideloading, works on any device, follow-spot notes)
 
 ## Phase 0 – Bridge foundation ✅
@@ -20,9 +20,13 @@ _Last updated: 2026-10-28_
 - [x] `tools/fake_eos.py`: fake console (cues, GOs, sACN) that flags forbidden messages
 - [x] 17 unit tests pass; end-to-end test PC bridge ↔ fake Eos: cues, follow, patch fetch, levels, notes, live updates, 0 forbidden
 - [x] CI on Linux: tests + firmware + PC build → Releases `latest` / `vX.Y`
+- [x] Web UI mockup (Show, Follow phone – clickable, Overview, Edit, Setup): same canvas, page "Web bridge"
+- [x] 3D-printable case (OpenSCAD, parametric): `hardware/case/` – dimensions not yet measured
 
 ## Phase 1 – Bench test with the Teensy (needs hardware)
-- [ ] Buy: Teensy 4.1, Ethernet kit, microSD card, USB supply, case
+- [ ] Buy: Teensy 4.1, Ethernet kit, microSD card, USB supply, rubber feet
+- [ ] Measure the boards, adjust `hardware/case/eos_follow_case.scad`, print the fit test, then base + lid
+- [ ] Boards fit, ports line up, SD card can be inserted/removed, lid snaps on
 - [ ] Flash `eos-follow-teensy41.hex` with the Teensy Loader
 - [ ] Serial monitor shows the IP; `http://eosfollow.local` opens
 - [ ] DHCP works; the static fallback works without DHCP
