@@ -3,6 +3,26 @@
 Parametric OpenSCAD case, 67 × 48 × 25 mm, two parts: **base** and a snap-on **lid**. No screws: the boards
 sit in cradles and are held down by ribs under the lid.
 
+## How the lid holds
+
+The lid has a 4 mm **lip** that drops inside the walls. On the two long sides the lip has a small half-round
+**bump** (0.45 mm), and the walls have a matching **groove**. Press the lid down until it clicks. To open, put a
+fingernail or a coin in the **notch** at the top of the USB end and lift. If it is too tight or too loose for
+your printer, change `snap` (bump size) or `lip_clr` (gap) in the `.scad` file.
+
+![section, lid lifted](preview/section_lid_lifted.png)
+
+## Fit test
+
+`stl/eos_follow_case_fittest.stl` is just the **two end walls** with their openings (USB at one end, RJ45 + SD at
+the other), plus a strip of floor. It prints in about 15 minutes. Hold each piece against the boards: if the
+connectors line up with the holes, print the real case. If not, adjust the values and print the test again.
+This avoids wasting a 2-hour print on a wrong measurement.
+
+![fit test](preview/fittest.png)
+
+## Layout
+
 - End A: micro-USB (power)
 - End B: RJ45 Ethernet + microSD slot (with finger notch)
 - Lid: vents over the Teensy, engraved "EOS FOLLOW"; four stick-on 8 mm rubber feet fit the recesses underneath

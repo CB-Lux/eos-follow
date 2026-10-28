@@ -13,7 +13,7 @@
 //          openscad -o lid.stl  -D 'part="lid"'  eos_follow_case.scad
 
 /* [Part] */
-part = "assembly"; // [assembly, base, lid, fittest]
+part = "assembly"; // [assembly, base, lid, fittest, section]
 
 /* [Teensy 4.1 – measure] */
 teensy_l = 61.0;        // PCB length
@@ -101,6 +101,8 @@ module base() {
       translate([wall, wall, floor_t]) cradles();
     }
     translate([wall, wall, floor_t]) port_cutouts();
+    // pry notch at the top of the USB-end wall: lift the lid here with a fingernail or a coin
+    translate([-e, outer_w / 2 - 6, base_h - 1.5]) cube([wall + 2 * e, 12, 1.5 + e]);
     // feet recesses (stick-on rubber feet, 8 mm)
     for (x = [8, outer_l - 8], y = [8, outer_w - 8]) translate([x, y, -e]) cylinder(d = 8.5, h = 0.6);
   }
@@ -170,6 +172,15 @@ if (part == "base") {
       translate([-1, -1, -1]) cube([wall + 6, outer_w + 2, base_h + 2]);
       translate([outer_l - wall - 6, -1, -1]) cube([wall + 7, outer_w + 2, base_h + 2]);
     }
+  }
+} else if (part == "section") {
+  // cut across the middle to show how the lid lip and snap bumps sit in the walls
+  intersection() {
+    union() {
+      color("steelblue") base();
+      color("orange") translate([0, 0, 6]) lid();  // lifted 6 mm to show the parts apart
+    }
+    translate([outer_l / 2 - 1, -1, -1]) cube([2, outer_w + 2, base_h + top_t + 10]);
   }
 } else {
   base();
