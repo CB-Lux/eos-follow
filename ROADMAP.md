@@ -6,93 +6,85 @@ _Last updated: 2026-10-28_
 
 ---
 
-## Phase 0 – Foundation ✅
+## Phase A – iOS app (archived)
+- [x] SwiftUI app: cue list + follow, channel levels, settings. Kept on branch `ios-app`, tag `ios-final`
 - [x] UI mockup (iPad, iPhone, Settings): https://claude.ai/artifact/Ld4TZCQm4rEqctepVoPUS2
-- [x] Swift protocol package `EosKit` (OSC encode/decode, SLIP framing, Eos parser, unit tests)
-- [x] iOS app: TCP connection with auto-reconnect, cue list, follow mode, channel grid, settings
-- [x] XcodeGen project (`project.yml`)
-- [x] Git repository + GitHub
-- [x] GitHub Actions: runs `swift test` and builds the app on macOS on every push
-- [x] CI produces unsigned IPA → GitHub Release `latest` (every push to main) and `vX.Y` (tags)
+- Replaced by the web bridge (no sideloading, works on any device, follow-spot notes)
 
-## Phase 1 – First build (no Mac needed)
-- [x] Repo pushed to GitHub (https://github.com/CB-Lux/eos-follow)
-- [x] CI build passes (first try, Xcode 16.4)
-- [x] `swift test` passes in `EosKit` (13/13, in CI)
-- [x] IPA appears under Releases › latest (https://github.com/CB-Lux/eos-follow/releases/tag/latest)
-- [ ] IPA installs via SideStore on iPhone
-- [ ] IPA runs inside LiveContainer
-- [ ] App launches on iPad (side-by-side layout)
-- [ ] Local Network permission works under SideStore / LiveContainer
+## Phase 0 – Bridge foundation ✅
+- [x] Portable core `firmware/lib/EosCore`: OSC/SLIP, Eos parser, sACN receiver, notes, HTTP API
+- [x] Read-only guard: only `/eos/get/…`, `/eos/subscribe`, `/eos/ping` can reach Eos (unit tested)
+- [x] Teensy 4.1 firmware (QNEthernet, SD card, mDNS `eosfollow.local`) – compiles
+- [x] Same bridge as a PC program (`pio run -e host`)
+- [x] Web UI: Show · Follow (operator + overview) · Edit · Setup
+- [x] `tools/fake_eos.py`: fake console (cues, GOs, sACN) that flags forbidden messages
+- [x] 17 unit tests pass; end-to-end test PC bridge ↔ fake Eos: cues, follow, patch fetch, levels, notes, live updates, 0 forbidden
+- [x] CI on Linux: tests + firmware + PC build → Releases `latest` / `vX.Y`
 
-## Phase 2 – Test with Eos Nomad (Mac/PC)
-Setup: Setup › System › Show Control › OSC › enable OSC TCP, format 1.1 (port 3037).
+## Phase 1 – Bench test with the Teensy (needs hardware)
+- [ ] Buy: Teensy 4.1, Ethernet kit, microSD card, USB supply, case
+- [ ] Flash `eos-follow-teensy41.hex` with the Teensy Loader
+- [ ] Serial monitor shows the IP; `http://eosfollow.local` opens
+- [ ] DHCP works; the static fallback works without DHCP
+- [ ] SD card: settings + notes survive a power cycle
+- [ ] Run `tools/fake_eos.py` on a laptop and point the bridge at it: cue list, GOs, levels
+- [ ] 10+ browsers connected at once (phones + laptop), all update live
+- [ ] Unplugging / replugging Ethernet: everything reconnects by itself
 
-**Connection**
-- [ ] Connects with console IP, status badge turns green
-- [ ] iOS "Local Network" permission prompt appears and works (also inside LiveContainer)
-- [ ] Reconnects after Nomad is closed and reopened
-- [ ] Reconnects after the app was in background
-- [ ] Show name appears in title
+## Phase 2 – Test with Eos Nomad / a real console
+Setup: Eos OSC enabled, TCP format 1.1 (port 3037); sACN output on.
 
-**Cue list**
-- [ ] All cues of the list appear, in the correct order
-- [ ] Labels are correct (⚠ argument order not yet verified)
-- [ ] Up / down times correct, incl. decimals ("2.5") and minutes ("1:05")
-- [ ] Delay, follow, hang badges correct
-- [ ] Cue parts shown (e.g. "5 P1")
-- [ ] Notes / scene shown
-- [ ] Editing a cue on the console (label, time) updates the app
-- [ ] Recording / deleting a cue updates the app
-- [ ] Large show (300+ cues) loads fast enough
-- [ ] "Follow active list" switches when another list is run
-- [ ] Fixed list selection in Settings works
+**Safety**
+- [ ] Eos Diagnostics OSC log: only `/eos/get`, `/eos/subscribe`, `/eos/ping` from the bridge
+- [ ] Setup › Status: "Refused" stays 0
+- [ ] Console operator sees no effect at all (command line, selection, user)
 
-**Follow mode**
-- [ ] GO: active cue highlighted, progress bar runs, list scrolls to it
-- [ ] Pending cue outlined in orange
-- [ ] Manual scroll pauses follow; "Follow active cue" button resumes
-- [ ] Back / Go To Cue behaves correctly
+**Cue list** (⚠ argument order not yet verified against a real console)
+- [ ] All cues appear in the right order, labels correct
+- [ ] Up/down times, delay, follow, hang correct (decimals, minutes)
+- [ ] Cue parts, Eos notes, scenes
+- [ ] Editing / recording / deleting a cue on the console updates the page
+- [ ] "Follow active list" switches lists; a fixed list also works
+- [ ] Large show (300+ cues) loads in acceptable time
 
-**Channels**
-- [ ] Channel levels appear for configured channels (⚠ method to verify)
-- [ ] Levels change when cues run
-- [ ] Preset reference badge shows when a channel is in a preset (⚠ text format to verify)
-- [ ] Channel label / description shows
-- [ ] Operator's command line on the console is NOT affected (separate OSC user)
-- [ ] Channels that don't exist / aren't patched don't break anything
-- [ ] Refresh speed acceptable; tune default interval
+**Following**
+- [ ] GO / Back / Go To Cue: active cue highlighted, progress bar, next cue outlined
+- [ ] Manual scroll pauses following; "Follow active cue" resumes
 
-## Phase 3 – Test on a real console
-- [ ] Same checklist as Phase 2 on a real Eos / Ion / Element
-- [ ] Network with fixed IP, Wi-Fi access point at the desk
-- [ ] Long run (full show) – stable, no disconnects, screen stays on
-- [ ] Battery usage acceptable
+**Channels** (⚠ patch reply format not yet verified)
+- [ ] "Fetch addresses from Eos" fills correct addresses and labels
+- [ ] Multi-parameter fixtures: intensity address correct (or entered by hand)
+- [ ] Levels follow the stage, incl. 16-bit fixtures
+- [ ] Several sACN sources / priorities (backup console) behave
 
-## Phase 4 – Improvements (after testing)
-- [ ] Fix parsing based on real OSC logs (cue args, active/chan text)
-- [ ] Console discovery (no need to type the IP) via Eos UDP discovery
-- [ ] Several saved consoles (main / backup)
-- [ ] Show cue fade countdown / remaining time
-- [ ] Bigger "stage manager" mode: only current + next cue, very large text
-- [ ] Channel groups (named sets of channels), reorder tiles
-- [ ] Show other parameters (color swatch, focus) for channels
-- [ ] ~~Real-time levels via sACN~~ – not possible: needs Apple's multicast entitlement (paid account only)
-- [ ] App icon and launch screen
-- [ ] Landscape tweaks for iPhone
+**Follow-spot notes**
+- [ ] Edit: add, reorder and delete steps, save; visible live on other devices
+- [ ] Operator screen: steps reset to the first step on every GO; Next/Back; ON/OFF correct
+- [ ] Notes stay on the right cue after renumbering on Eos (UID)
+- [ ] Notes are per show: loading another show file switches notes
+- [ ] Backup download / restore
+- [ ] Keep-screen-on works on iPhone and Android
 
-## Phase 5 – Distribution (free, no Apple Developer account)
-- [ ] Tag `v1.0` → permanent IPA release
-- [ ] Short install guide for the team (SideStore / LiveContainer)
-- [ ] (optional) SideStore source (`apps.json`) for one-tap updates – needs a public repo or public IPA hosting
+## Phase 3 – Improvements (after testing)
+- [ ] Fix parsing based on real OSC logs (cue args, patch args)
+- [ ] Copy steps from another cue / spot; templates ("IN on X")
+- [ ] Print / PDF cue sheet per follow spot
+- [ ] Timed steps (e.g. +12 s after GO) as an option
+- [ ] Optional PIN for Edit/Setup
+- [ ] Firmware update over the network (no USB)
+
+## Phase 4 – Show use
+- [ ] Tag `v1.0` → permanent release
+- [ ] Short guide for operators (how to open, pick spot, Next step)
+- [ ] Spare Teensy + SD card with a backup of the notes
 
 ---
 
 ## Version history
-Each change is a git commit on `main`. Milestones get a tag (`v0.1`, `v0.2`, …).
-To go back: GitHub › Commits / Tags, or `git checkout <tag>`.
+Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub › Tags, or `git checkout <tag>`.
 
 | Version | Date | Notes |
 |---|---|---|
-| v0.1 | 2026-10-28 | First complete code (untested): cue list, follow, channel grid, settings, CI |
-| – | 2026-10-28 | Distribution switched to unsigned IPA for SideStore / LiveContainer |
+| v0.1 | 2026-10-28 | iOS app: cue list, follow, channel levels (CI-built IPA) |
+| ios-final | 2026-10-28 | Last iOS version, archived on branch `ios-app` |
+| v0.2 | 2026-10-28 | Teensy web bridge: read-only Eos, sACN levels, follow-spot notes, 4-mode web UI |

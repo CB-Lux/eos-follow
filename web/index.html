@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0c0e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Eos Follow</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="status" aria-live="polite"><span class="dot" id="eosDot"></span><span id="eosText">Connecting…</span></div>
+  <div class="show-name" id="showName">Eos Follow</div>
+  <nav class="tabs" role="tablist" aria-label="Mode">
+    <button role="tab" data-view="show" aria-selected="true">Show</button>
+    <button role="tab" data-view="follow" aria-selected="false">Follow</button>
+    <button role="tab" data-view="edit" aria-selected="false">Edit</button>
+    <button role="tab" data-view="setup" aria-selected="false">Setup</button>
+  </nav>
+</header>
+
+<main>
+  <!-- Show: cue list + channel levels -->
+  <section class="view active" id="view-show">
+    <div class="show-layout">
+      <div class="cue-pane">
+        <div class="pane-head">
+          <div class="row"><span class="pane-title" id="listTitle">Cue List</span><span class="muted" id="cueCount"></span></div>
+          <div class="now-line" id="activeText"></div>
+          <div class="next-line" id="pendingText"></div>
+        </div>
+        <ul class="cue-list" id="cueList"></ul>
+        <div class="empty hidden" id="cueEmpty"></div>
+      </div>
+      <aside class="chan-pane" id="chanPane">
+        <div class="pane-head"><div class="row"><span class="pane-title">Channels</span><span class="muted" id="sacnState"></span></div></div>
+        <div class="chan-grid" id="chanGrid"></div>
+      </aside>
+    </div>
+    <button class="btn primary follow-btn hidden" id="followBtn">Follow active cue</button>
+  </section>
+
+  <!-- Follow: big panel for one follow-spot operator -->
+  <section class="view" id="view-follow">
+    <div class="follow-wrap">
+      <div class="follow-top">
+        <div class="field">
+          <label for="spotSelect">Follow spot</label>
+          <select id="spotSelect"></select>
+        </div>
+        <button class="btn" id="wakeBtn" type="button">Keep screen on</button>
+      </div>
+      <div id="followPanel"></div>
+    </div>
+  </section>
+
+  <!-- Edit: follow-spot steps per cue -->
+  <section class="view" id="view-edit">
+    <div class="edit-layout">
+      <div class="edit-cues" id="editCues"></div>
+      <div class="edit-main" id="editMain"></div>
+    </div>
+  </section>
+
+  <!-- Setup -->
+  <section class="view" id="view-setup">
+    <div class="setup" id="setup"></div>
+  </section>
+</main>
+
+<div class="toast hidden" id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

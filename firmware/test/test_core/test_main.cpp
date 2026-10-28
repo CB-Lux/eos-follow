@@ -1,0 +1,415 @@
+#include <unity.h>
+
+#include <cstring>
+#include <map>
+
+#include "bridge.h"
+#include "eos.h"
+#include "http.h"
+#include "model.h"
+#include "osc.h"
+#include "sacn.h"
+
+using namespace eos;
+
+void setUp() {}
+void tearDown() {}
+
+// ---- helpers -------------------------------------------------------------
+
+static std::vector<OscMessage> decodeAll(const std::vector<uint8_t> &packet) {
+  std::vector<OscMessage> out;
+  oscDecodePacket(packet.data(), packet.size(), out);
+  return out;
+}
+
+static OscMessage cueReply(int list, const char *number, int index, const char *uid, const char *label,
+                           int up, int down) {
+  OscMessage m;
+  m.address = "/eos/out/get/cue/" + std::to_string(list) + "/" + number + "/0/list/" + std::to_string(index) + "/40";
+  m.args = {OscArg::ofInt(index), OscArg::ofString(uid), OscArg::ofString(label),
+            OscArg::ofInt(up), OscArg::ofInt(-1), OscArg::ofInt(down), OscArg::ofInt(-1)};
+  for (int i = 7; i <= 15; ++i) m.args.push_back(OscArg::ofInt(-1));
+  for (int i = 16; i <= 19; ++i) m.args.push_back(OscArg::ofString(""));
+  m.args.push_back(OscArg::ofInt(-1));  // 20 follow
+  m.args.push_back(OscArg::ofInt(-1));  // 21 hang
+  return m;
+}
+
+static std::vector<uint8_t> sacnPacket(uint16_t universe, uint8_t priority, uint8_t cidByte,
+                                       const std::map<int, uint8_t> &levels, bool terminated = false) {
+  std::vector<uint8_t> b(126 + 512, 0);
+  b[1] = 0x10;
+  const char id[] = "ASC-E1.17";
+  std::memcpy(&b[4], id, 9);
+  b[21] = 0x04;                       // root vector
+  std::memset(&b[22], cidByte, 16);   // CID
+  b[43] = 0x02;                       // framing vector
+  b[108] = priority;
+  b[112] = terminated ? 0x40 : 0;
+  b[113] = universe >> 8;
+  b[114] = universe & 0xFF;
+  b[117] = 0x02;
+  b[118] = 0xA1;
+  b[122] = 1;                         // address increment
+  b[123] = 513 >> 8;
+  b[124] = 513 & 0xFF;
+  b[125] = 0;                         // start code
+  for (auto &kv : levels) b[125 + kv.first] = kv.second;
+  return b;
+}
+
+class MemStorage : public Storage {
+ public:
+  std::map<std::string, std::string> files;
+  bool read(const std::string &path, std::string &out) override {
+    auto it = files.find(path);
+    if (it == files.end()) return false;
+    out = it->second;
+    return true;
+  }
+  bool write(const std::string &path, const std::string &data) override {
+    files[path] = data;
+    return true;
+  }
+};
+
+static void feed(Bridge &b, const OscMessage &m, uint32_t now) {
+  auto bytes = oscEncode(m);
+  b.eosPacket(bytes.data(), bytes.size(), now);
+}
+
+static std::vector<OscMessage> drainQueries(Bridge &b) {
+  std::vector<OscMessage> out;
+  std::vector<uint8_t> frame;
+  while (b.nextQuery(frame)) {
+    SlipDecoder d;
+    for (uint8_t byte : frame) {
+      if (d.feed(byte)) {
+        auto msgs = decodeAll(d.packet());
+        out.insert(out.end(), msgs.begin(), msgs.end());
+      }
+    }
+  }
+  return out;
+}
+
+static HttpResponse call(Bridge &b, const char *method, const std::string &target, const std::string &body = "") {
+  std::string raw = std::string(method) + " " + target + " HTTP/1.1\r\nHost: x\r\nContent-Length: " +
+                    std::to_string(body.size()) + "\r\n\r\n" + body;
+  HttpParser p;
+  p.feed(reinterpret_cast<const uint8_t *>(raw.data()), raw.size());
+  TEST_ASSERT_TRUE(p.state() == HttpParser::State::Done);
+  return b.handle(p.request(), 1000);
+}
+
+// ---- OSC / SLIP ------------------------------------------------------------
+
+void test_osc_round_trip() {
+  OscMessage m{"/eos/out/get/cue/1/5/0/list/0/12", {OscArg::ofInt(4), OscArg::ofString("uid"), OscArg::ofFloat(2.5f)}};
+  auto enc = oscEncode(m);
+  TEST_ASSERT_EQUAL(0, enc.size() % 4);
+  auto out = decodeAll(enc);
+  TEST_ASSERT_EQUAL(1, out.size());
+  TEST_ASSERT_EQUAL_STRING(m.address.c_str(), out[0].address.c_str());
+  TEST_ASSERT_EQUAL(4, out[0].args[0].i);
+  TEST_ASSERT_EQUAL_STRING("uid", out[0].args[1].s.c_str());
+  TEST_ASSERT_EQUAL_FLOAT(2.5f, out[0].args[2].f);
+}
+
+void test_osc_bundle_flattened() {
+  auto a = oscEncode(OscMessage{"/a", {OscArg::ofInt(1)}});
+  auto b = oscEncode(OscMessage{"/b", {}});
+  std::vector<uint8_t> bundle = {'#', 'b', 'u', 'n', 'd', 'l', 'e', 0, 0, 0, 0, 0, 0, 0, 0, 1};
+  for (auto *e : {&a, &b}) {
+    uint32_t n = e->size();
+    bundle.insert(bundle.end(), {uint8_t(n >> 24), uint8_t(n >> 16), uint8_t(n >> 8), uint8_t(n)});
+    bundle.insert(bundle.end(), e->begin(), e->end());
+  }
+  auto out = decodeAll(bundle);
+  TEST_ASSERT_EQUAL(2, out.size());
+  TEST_ASSERT_EQUAL_STRING("/b", out[1].address.c_str());
+}
+
+void test_osc_rejects_garbage() {
+  std::vector<OscMessage> out;
+  const uint8_t junk[] = {'/', 'a', 'b'};  // no terminator
+  TEST_ASSERT_FALSE(oscDecodePacket(junk, sizeof junk, out));
+}
+
+void test_slip_split_and_escaped() {
+  std::vector<uint8_t> p1 = {1, 0xC0, 2, 0xDB, 3};
+  std::vector<uint8_t> p2 = oscEncode(OscMessage{"/eos/out/ping", {}});
+  auto stream = slipEncode(p1);
+  auto s2 = slipEncode(p2);
+  stream.insert(stream.end(), s2.begin(), s2.end());
+  SlipDecoder d;
+  std::vector<std::vector<uint8_t>> got;
+  for (uint8_t b : stream) {
+    if (d.feed(b)) got.push_back(d.packet());
+  }
+  TEST_ASSERT_EQUAL(2, got.size());
+  TEST_ASSERT_TRUE(got[0] == p1);
+  TEST_ASSERT_TRUE(got[1] == p2);
+}
+
+// ---- Eos parser ------------------------------------------------------------
+
+void test_parse_cue_reply() {
+  auto m = cueReply(1, "12.5", 3, "UID-1", "Sunrise", 5000, 3000);
+  m.args[20] = OscArg::ofInt(2000);
+  EosEvent ev = parseEos(m);
+  TEST_ASSERT_TRUE(ev.type == EventType::Cue);
+  TEST_ASSERT_EQUAL_STRING("12.5", ev.cue.number.c_str());
+  TEST_ASSERT_EQUAL(3, ev.cue.index);
+  TEST_ASSERT_EQUAL_STRING("Sunrise", ev.cue.label.c_str());
+  TEST_ASSERT_EQUAL(5000, ev.cue.up);
+  TEST_ASSERT_EQUAL(-1, ev.cue.upDelay);
+  TEST_ASSERT_EQUAL(2000, ev.cue.follow);
+  TEST_ASSERT_EQUAL_STRING("UID-1", ev.cue.key().c_str());
+}
+
+void test_parse_active_pending_notify() {
+  EosEvent a = parseEos(OscMessage{"/eos/out/active/cue/1/7", {OscArg::ofFloat(0.5f)}});
+  TEST_ASSERT_TRUE(a.type == EventType::ActiveCue && a.hasCue && a.list == 1 && a.number == "7");
+  TEST_ASSERT_EQUAL_FLOAT(0.5f, a.progress);
+  EosEvent none = parseEos(OscMessage{"/eos/out/active/cue", {}});
+  TEST_ASSERT_TRUE(none.type == EventType::ActiveCue && !none.hasCue);
+  EosEvent t = parseEos(OscMessage{"/eos/out/pending/cue/text", {OscArg::ofString("1/8 Night 5")}});
+  TEST_ASSERT_TRUE(t.type == EventType::PendingCueText && t.text == "1/8 Night 5");
+  EosEvent n = parseEos(OscMessage{"/eos/out/notify/cue/2", {OscArg::ofInt(1)}});
+  TEST_ASSERT_TRUE(n.type == EventType::CueListChanged && n.list == 2);
+  TEST_ASSERT_TRUE(parseEos(OscMessage{"/eos/out/get/cue/1/5/0/fx/0/0", {}}).type == EventType::None);
+}
+
+void test_parse_patch() {
+  OscMessage m{"/eos/out/get/patch/21/1/list/0/1",
+               {OscArg::ofInt(0), OscArg::ofString("u"), OscArg::ofString("Ghost spot"), OscArg::ofString("ETC"),
+                OscArg::ofString("S4"), OscArg::ofInt(513), OscArg::ofInt(514)}};
+  EosEvent ev = parseEos(m);
+  TEST_ASSERT_TRUE(ev.type == EventType::Patch);
+  TEST_ASSERT_EQUAL(21, ev.patch.channel);
+  TEST_ASSERT_EQUAL(513, ev.patch.address);
+  TEST_ASSERT_EQUAL(514, ev.patch.intensityAddress);
+}
+
+void test_read_only_allow_list() {
+  TEST_ASSERT_TRUE(isAllowedQuery("/eos/get/cue/1/count"));
+  TEST_ASSERT_TRUE(isAllowedQuery("/eos/subscribe"));
+  TEST_ASSERT_TRUE(isAllowedQuery("/eos/ping"));
+  const char *forbidden[] = {"/eos/cmd", "/eos/newcmd", "/eos/chan", "/eos/chan/1/intens", "/eos/key/go_0",
+                             "/eos/user", "/eos/cue/1/5/fire", "/eos/sub/1", "/eos/get", "/eos/get/*",
+                             "/eos/getx/cue", "/eos/get/cue/{1,2}", "/eos/ping/x", ""};
+  for (const char *a : forbidden) TEST_ASSERT_FALSE_MESSAGE(isAllowedQuery(a), a);
+}
+
+void test_format_time() {
+  TEST_ASSERT_EQUAL_STRING("3", formatTime(3000).c_str());
+  TEST_ASSERT_EQUAL_STRING("2.5", formatTime(2500).c_str());
+  TEST_ASSERT_EQUAL_STRING("1:05", formatTime(65000).c_str());
+  TEST_ASSERT_EQUAL_STRING("", formatTime(-1).c_str());
+}
+
+// ---- sACN ----------------------------------------------------------------
+
+void test_sacn_parse_and_levels() {
+  auto pkt = sacnPacket(2, 100, 0xAA, {{1, 255}, {10, 128}});
+  SacnPacket p;
+  TEST_ASSERT_TRUE(parseSacn(pkt.data(), pkt.size(), p));
+  TEST_ASSERT_EQUAL(2, p.universe);
+  TEST_ASSERT_EQUAL(512, p.count);
+  SacnUniverses u;
+  u.watch(2);
+  TEST_ASSERT_EQUAL(-1, u.level(2, 1));
+  TEST_ASSERT_TRUE(u.feed(p, 0));
+  TEST_ASSERT_EQUAL(255, u.level(2, 1));
+  TEST_ASSERT_EQUAL(128, u.level(2, 10));
+  TEST_ASSERT_FALSE(u.feed(p, 10));  // unchanged
+  u.expire(3000);
+  TEST_ASSERT_EQUAL(-1, u.level(2, 1));
+  pkt[4] = 'X';
+  TEST_ASSERT_FALSE(parseSacn(pkt.data(), pkt.size(), p));
+}
+
+void test_sacn_priority() {
+  SacnUniverses u;
+  u.watch(1);
+  SacnPacket p;
+  auto low = sacnPacket(1, 100, 0x01, {{1, 10}});
+  auto high = sacnPacket(1, 150, 0x02, {{1, 200}});
+  auto lowAgain = sacnPacket(1, 100, 0x01, {{1, 20}});
+  parseSacn(low.data(), low.size(), p); u.feed(p, 0);
+  parseSacn(high.data(), high.size(), p); u.feed(p, 10);
+  TEST_ASSERT_EQUAL(200, u.level(1, 1));
+  parseSacn(lowAgain.data(), lowAgain.size(), p); u.feed(p, 20);
+  TEST_ASSERT_EQUAL(200, u.level(1, 1));  // higher priority keeps control
+  u.expire(3000);
+  parseSacn(lowAgain.data(), lowAgain.size(), p); u.feed(p, 3001);
+  TEST_ASSERT_EQUAL(20, u.level(1, 1));   // takes over after timeout
+  TEST_ASSERT_EQUAL(1, eosUniverse(512));
+  TEST_ASSERT_EQUAL(2, eosUniverse(513));
+  TEST_ASSERT_EQUAL(1, eosAddress(513));
+}
+
+// ---- Notes / tracker -------------------------------------------------------
+
+void test_notes_round_trip_and_limits() {
+  NotesBook book;
+  std::string err;
+  TEST_ASSERT_TRUE(book.setStepsJson("UID-10", 0,
+      R"({"list":1,"number":"10","label":"Ghost","steps":[{"action":"in","target":"Hamlet"},{"action":"out","text":"exits SL"},{"action":"bogus"}]})",
+      err));
+  TEST_ASSERT_EQUAL(3, book.steps("UID-10", 0).size());
+  TEST_ASSERT_EQUAL_STRING("note", book.steps("UID-10", 0)[2].action.c_str());
+  NotesBook copy;
+  TEST_ASSERT_TRUE(copy.fromJson(book.toJson(), err));
+  TEST_ASSERT_EQUAL(3, copy.steps("UID-10", 0).size());
+  TEST_ASSERT_EQUAL_STRING("Hamlet", copy.steps("UID-10", 0)[0].target.c_str());
+  TEST_ASSERT_EQUAL_STRING("Follow 1", copy.spots[0].name.c_str());
+  TEST_ASSERT_FALSE(book.setStepsJson("UID-10", 10, R"({"steps":[]})", err));  // spot out of range
+  TEST_ASSERT_FALSE(copy.fromJson("{\"cues\":{}}", err));                        // wrong format
+  TEST_ASSERT_TRUE(book.setStepsJson("UID-10", 0, R"({"steps":[]})", err));
+  TEST_ASSERT_EQUAL(0, book.cues.size());                                        // empty entries removed
+}
+
+void test_spot_tracker_in_out_in() {
+  NotesBook book;
+  std::string err;
+  book.setStepsJson("C10", 0, R"({"steps":[{"action":"in"},{"action":"out"},{"action":"in"}]})", err);
+  SpotTracker t;
+  t.cueChanged("C10", book);
+  TEST_ASSERT_TRUE(t.state(0).on);   // in with the cue
+  TEST_ASSERT_TRUE(t.next(0, book));
+  TEST_ASSERT_FALSE(t.state(0).on);  // actor out
+  TEST_ASSERT_TRUE(t.next(0, book));
+  TEST_ASSERT_TRUE(t.state(0).on);   // actor back
+  TEST_ASSERT_FALSE(t.next(0, book));
+  TEST_ASSERT_TRUE(t.prev(0, book));
+  TEST_ASSERT_FALSE(t.state(0).on);
+  t.cueChanged("C11", book);         // no notes in C11: state carries over
+  TEST_ASSERT_FALSE(t.state(0).on);
+  TEST_ASSERT_EQUAL(0, t.state(0).step);
+}
+
+void test_channel_file_name() {
+  TEST_ASSERT_EQUAL_STRING("Hamlet_Act_1", sanitizeFileName("Hamlet / Act 1").c_str());
+  TEST_ASSERT_EQUAL_STRING("default", sanitizeFileName("../../").c_str());
+}
+
+// ---- HTTP ------------------------------------------------------------------
+
+void test_http_parser() {
+  const char raw[] = "PUT /api/notes/cue?key=UID%2010&spot=2 HTTP/1.1\r\nHost: x\r\nContent-Length: 4\r\n\r\nab";
+  HttpParser p;
+  TEST_ASSERT_TRUE(p.feed(reinterpret_cast<const uint8_t *>(raw), sizeof raw - 1) == HttpParser::State::Body);
+  TEST_ASSERT_TRUE(p.feed(reinterpret_cast<const uint8_t *>("cd"), 2) == HttpParser::State::Done);
+  TEST_ASSERT_EQUAL_STRING("PUT", p.request().method.c_str());
+  TEST_ASSERT_EQUAL_STRING("/api/notes/cue", p.request().path.c_str());
+  TEST_ASSERT_EQUAL_STRING("UID 10", p.request().param("key").c_str());
+  TEST_ASSERT_EQUAL_STRING("abcd", p.request().body.c_str());
+
+  HttpParser big(10);
+  const char tooBig[] = "PUT / HTTP/1.1\r\nContent-Length: 11\r\n\r\n";
+  TEST_ASSERT_TRUE(big.feed(reinterpret_cast<const uint8_t *>(tooBig), sizeof tooBig - 1) == HttpParser::State::Error);
+  TEST_ASSERT_EQUAL(413, big.errorStatus());
+}
+
+// ---- Bridge end to end -----------------------------------------------------
+
+void test_bridge_flow() {
+  MemStorage storage;
+  storage.files["/config.json"] = R"({"eosIp":"10.0.0.1","channels":[{"channel":1,"label":"FOH","address":513}]})";
+  Bridge b(storage);
+  b.begin(0);
+  TEST_ASSERT_EQUAL(1, b.universes().size());
+  TEST_ASSERT_EQUAL(2, b.universes()[0]);
+
+  b.eosConnected(0);
+  auto q = drainQueries(b);
+  TEST_ASSERT_EQUAL(3, q.size());
+  TEST_ASSERT_EQUAL_STRING("/eos/subscribe", q[0].address.c_str());
+  TEST_ASSERT_EQUAL_STRING("/eos/get/cue/1/count", q[2].address.c_str());
+
+  feed(b, OscMessage{"/eos/out/show/name", {OscArg::ofString("Hamlet")}}, 10);
+  feed(b, OscMessage{"/eos/out/get/cue/1/count", {OscArg::ofInt(2)}}, 10);
+  b.tick(20);
+  q = drainQueries(b);
+  TEST_ASSERT_EQUAL(2, q.size());
+  TEST_ASSERT_EQUAL_STRING("/eos/get/cue/1/index/1", q[1].address.c_str());
+  feed(b, cueReply(1, "10", 0, "U10", "Ghost", 5000, 5000), 30);
+  feed(b, cueReply(1, "11", 1, "U11", "Dawn", 8000, 8000), 30);
+  TEST_ASSERT_EQUAL(2, b.cues().size());
+  TEST_ASSERT_EQUAL_STRING("Dawn", b.cues()[1].label.c_str());
+
+  // Notes for spot 1 in cue 10, then GO cue 10.
+  auto r = call(b, "PUT", "/api/notes/cue?key=U10&spot=1", R"({"number":"10","steps":[{"action":"in"},{"action":"out"}]})");
+  TEST_ASSERT_EQUAL(200, r.status);
+  feed(b, OscMessage{"/eos/out/active/cue/1/10", {OscArg::ofFloat(0.2f)}}, 40);
+  TEST_ASSERT_EQUAL_STRING("U10", b.spots().cueKey().c_str());
+  TEST_ASSERT_TRUE(b.spots().state(0).on);
+  TEST_ASSERT_EQUAL(200, call(b, "POST", "/api/spot/next?spot=1").status);
+  TEST_ASSERT_FALSE(b.spots().state(0).on);
+  TEST_ASSERT_EQUAL(400, call(b, "POST", "/api/spot/next?spot=11").status);
+
+  // Notes are saved per show after the debounce.
+  b.tick(5000);
+  TEST_ASSERT_TRUE(storage.files.count("/shows/Hamlet.json") == 1);
+
+  // sACN level for channel 1 (universe 2, address 1).
+  auto pkt = sacnPacket(2, 100, 0x01, {{1, 255}});
+  b.sacnPacket(pkt.data(), pkt.size(), 5000);
+  TEST_ASSERT_EQUAL_STRING("{\"1\":100}", b.levelsJson().c_str());
+
+  // Events: something is pending and is well-formed.
+  std::string chunk;
+  TEST_ASSERT_TRUE(b.nextEvent(chunk, 6000));
+  TEST_ASSERT_TRUE(chunk.rfind("event: ", 0) == 0);
+
+  // Nothing but allowed queries ever left the bridge.
+  b.tick(10000);
+  for (const auto &m : drainQueries(b)) TEST_ASSERT_TRUE(isAllowedQuery(m.address));
+  TEST_ASSERT_FALSE(b.queue(OscMessage{"/eos/cmd", {OscArg::ofString("Go")}}));
+  TEST_ASSERT_EQUAL(1, b.queriesRefused());
+}
+
+void test_bridge_patch_fetch() {
+  MemStorage storage;
+  storage.files["/config.json"] = R"({"eosIp":"10.0.0.1","channels":[{"channel":21}]})";
+  Bridge b(storage);
+  b.begin(0);
+  TEST_ASSERT_EQUAL(503, call(b, "POST", "/api/patch/fetch").status);
+  b.eosConnected(0);
+  drainQueries(b);
+  TEST_ASSERT_EQUAL(200, call(b, "POST", "/api/patch/fetch").status);
+  auto q = drainQueries(b);
+  TEST_ASSERT_EQUAL_STRING("/eos/get/patch/21", q.back().address.c_str());
+  feed(b, OscMessage{"/eos/out/get/patch/21/1/list/0/1",
+                     {OscArg::ofInt(0), OscArg::ofString("u"), OscArg::ofString("Ghost spot"), OscArg::ofString(""),
+                      OscArg::ofString(""), OscArg::ofInt(1025), OscArg::ofInt(1030)}},
+       10);
+  TEST_ASSERT_EQUAL(1030, b.config().channels[0].address);
+  TEST_ASSERT_EQUAL_STRING("Ghost spot", b.config().channels[0].label.c_str());
+  TEST_ASSERT_EQUAL(3, b.universes()[0]);
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_osc_round_trip);
+  RUN_TEST(test_osc_bundle_flattened);
+  RUN_TEST(test_osc_rejects_garbage);
+  RUN_TEST(test_slip_split_and_escaped);
+  RUN_TEST(test_parse_cue_reply);
+  RUN_TEST(test_parse_active_pending_notify);
+  RUN_TEST(test_parse_patch);
+  RUN_TEST(test_read_only_allow_list);
+  RUN_TEST(test_format_time);
+  RUN_TEST(test_sacn_parse_and_levels);
+  RUN_TEST(test_sacn_priority);
+  RUN_TEST(test_notes_round_trip_and_limits);
+  RUN_TEST(test_spot_tracker_in_out_in);
+  RUN_TEST(test_channel_file_name);
+  RUN_TEST(test_http_parser);
+  RUN_TEST(test_bridge_flow);
+  RUN_TEST(test_bridge_patch_fetch);
+  return UNITY_END();
+}

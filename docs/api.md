@@ -1,0 +1,63 @@
+# Bridge HTTP API
+
+Served by the bridge on port 80 (Teensy) or `--port` (PC build). All JSON. Implemented in
+`firmware/lib/EosCore/src/bridge.cpp` (`Bridge::handleApi`), used by `web/app.js`.
+
+## Live updates: `GET /events` (Server-Sent Events)
+
+On connect: `live` and `levels` snapshots. Then:
+
+| event | data | when |
+|---|---|---|
+| `live` | see below | cue / progress / connection / spot step changes (max 10/s) |
+| `levels` | `{"<channel>": 0-100 \| null}` | sACN levels changed (max 5/s); `null` = no sACN data |
+| `cues` | `{"version":n}` | cue list reloaded → fetch `/api/cues` |
+| `notes` | `{"version":n}` | notes or spots changed → fetch `/api/notes` |
+| `config` | `{"version":n}` | settings changed → fetch `/api/config` |
+
+`live`:
+```json
+{"eos":"connected|connecting|unconfigured","show":"Hamlet","list":1,"loading":false,
+ "active":{"list":1,"number":"12","key":"<uid>","progress":0.62} | null,
+ "pending":{"list":1,"number":"13","key":"<uid>"} | null,
+ "activeText":"1/12 Ghost appears 5 62%","pendingText":"1/13 ...",
+ "spots":[{"step":0,"on":true}, ... 10],
+ "versions":{"cues":2,"notes":5,"config":3},
+ "queries":{"sent":120,"refused":0}}
+```
+
+## Endpoints
+
+| method | path | body / query | result |
+|---|---|---|---|
+| GET | `/api/state` | | `live` object |
+| GET | `/api/cues` | | `{"list":1,"version":n,"cues":[{"key","number","part?","label","up","down","delay?","follow?","hang?","mark?","block?","notes?","scene?"}]}` |
+| POST | `/api/cues/refresh` | | re-fetch the cue list from Eos |
+| GET | `/api/levels` | | `{"1":100,"2":null}` |
+| GET | `/api/notes` | | notes book (below) |
+| PUT | `/api/notes/cue` | `?key=<cue key>&spot=1..10`, body `{"list","number","label","steps":[step]}` | replaces that spot's steps for that cue |
+| PUT | `/api/spots` | `[{"name","op","color"}]` (up to 10) | |
+| POST | `/api/spot/next` · `/prev` · `/reset` | `?spot=1..10` | `{"step":n}` |
+| GET / PUT | `/api/config` | `{"eosIp","cueList","dhcp","ip","mask","gateway","channels":[{"channel","label","address","wide"}]}` | PUT → `{"rebootRequired":bool}` |
+| POST | `/api/patch/fetch` | | asks Eos (`/eos/get/patch/<ch>`) for every configured channel's address |
+| GET | `/api/backup` | | notes file download |
+| PUT | `/api/backup` | notes file | replaces all notes of the current show |
+| GET | `/api/status` | | firmware, uptime, Eos, queries sent/refused, sACN universes |
+
+Cue **key** = Eos cue UID (stable when cues are renumbered), or `"list/number"` if Eos sent no UID.
+Channel **address** = Eos absolute address of the intensity: `(universe-1)*512 + address` (2/1 = 513).
+
+Step: `{"action":"in|out|change|note","target","size","color","intensity","text"}` (all but action optional, max 200 chars).
+
+Notes book (`/shows/<show>.json` on the SD card):
+```json
+{"format":"eos-follow-notes","version":1,
+ "spots":[{"name":"Follow 1","op":"Marie","color":"#f59e0b"}, ...],
+ "cues":{"<key>":{"list":1,"number":"12","label":"Ghost appears","steps":{"1":[step...],"2":[...]}}}}
+```
+
+## What the bridge sends to Eos
+
+Only `/eos/subscribe`, `/eos/ping` and `/eos/get/...` (no wildcards), enforced by
+`isAllowedQuery()` in `eos.cpp` and checked twice before sending. Everything else is refused and
+counted in `queries.refused`.

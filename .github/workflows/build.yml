@@ -14,55 +14,55 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
-      - name: Protocol tests (EosKit)
-        working-directory: EosKit
-        run: swift test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-      - name: Generate Xcode project
-        run: |
-          brew install xcodegen
-          xcodegen
+      - name: Install PlatformIO
+        run: pip install platformio
 
-      # Unsigned device build. SideStore / LiveContainer re-sign it with a free Apple ID.
-      - name: Build unsigned IPA
+      - name: Unit tests (native)
+        working-directory: firmware
+        run: pio test -e native
+
+      - name: Build Teensy 4.1 firmware
+        working-directory: firmware
+        run: pio run -e teensy41
+
+      - name: Build PC bridge (Linux)
+        working-directory: firmware
+        run: pio run -e host
+
+      - name: Collect release files
         run: |
-          set -o pipefail
-          xcodebuild build \
-            -project EosFollow.xcodeproj \
-            -scheme EosFollow \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            | tail -n 100
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/EosFollow.app Payload/
-          zip -qry EosFollow.ipa Payload
+          mkdir -p dist
+          cp firmware/.pio/build/teensy41/firmware.hex dist/eos-follow-teensy41.hex
+          cp firmware/.pio/build/host/program dist/eos-follow-bridge-linux-x64
+          cp tools/fake_eos.py dist/
 
       - uses: actions/upload-artifact@v5
         with:
-          name: EosFollow-ipa
-          path: EosFollow.ipa
+          name: eos-follow
+          path: dist/
 
-      # Every push to main refreshes the "latest" pre-release, so the newest IPA is always one tap away.
+      # Every push to main refreshes the "latest" pre-release.
       - name: Publish "latest" pre-release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --cleanup-tag --yes || true
-          gh release create latest EosFollow.ipa --prerelease --target "$GITHUB_SHA" \
+          gh release create latest dist/* --prerelease --target "$GITHUB_SHA" \
             --title "Latest build ($(git rev-parse --short HEAD))" \
-            --notes "Automatic build of main at $(git rev-parse --short HEAD). Install with SideStore or LiveContainer."
+            --notes "Automatic build of main at $(git rev-parse --short HEAD). Flash eos-follow-teensy41.hex with the Teensy Loader."
 
       # Version tags (v0.2, v1.0, …) get a permanent release.
       - name: Publish version release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" EosFollow.ipa --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes

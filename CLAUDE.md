@@ -4,54 +4,88 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Eos Follow: iPhone/iPad (iOS 17, SwiftUI + Observation) remote display for ETC Eos lighting consoles. It shows the active cue list and follows the running cue, plus a grid of live intensities for user-chosen channels. Talks to the console over OSC 1.1 on TCP port 3037 (SLIP framing).
+Eos Follow is a **bridge** between an ETC Eos lighting console and web browsers. It runs on a Teensy 4.1 with
+Ethernet (or as a PC program). It serves a web UI with four modes:
+- **Show:** the cue list following the active cue, plus channel levels.
+- **Follow:** a big screen per follow-spot operator (up to 10), showing their steps inside each Eos cue.
+- **Edit:** write those steps.
+- **Setup.**
+
+The previous iOS app lives only on branch `ios-app` (tag `ios-final`).
+
+## Hard rule: the bridge is read-only towards Eos
+
+It may only send `/eos/subscribe`, `/eos/ping` and `/eos/get/...` (no OSC wildcards). Commands, keys, channel
+selection (`/eos/chan`), user changes and everything else are forbidden. This is the user's explicit
+requirement. Enforcement: `isAllowedQuery()` in `firmware/lib/EosCore/src/eos.cpp`, checked in
+`Bridge::queue()` and again in `Bridge::nextQuery()`, with unit tests. Never add a send path that bypasses
+it. Channel levels therefore come from **passive sACN listening**, never from selecting channels.
 
 ## Commands
 
-The Xcode project is **generated**. `*.xcodeproj` is gitignored; edit `project.yml`, never the project file.
+PlatformIO is installed with pipx (`~/.local/bin/pio`). Run these from `firmware/`:
 
 ```sh
-xcodegen                                  # generate EosFollow.xcodeproj (brew install xcodegen)
-cd EosKit && swift test                   # protocol unit tests
-cd EosKit && swift test --filter ParserTests/testCueListReply   # single test
-xcodebuild build -project EosFollow.xcodeproj -scheme EosFollow \
-  -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+pio test -e native                                   # all unit tests (Unity, runs on Linux)
+pio test -e native -f test_core                      # one suite (all cases live in test/test_core/test_main.cpp)
+pio run -e teensy41                                  # firmware.hex (pre-script embeds ../web gzipped)
+pio run -e host                                      # PC bridge → .pio/build/host/program
+python3 ../tools/fake_eos.py --sacn-target 127.0.0.1 --interval 3 &
+.pio/build/host/program --port 8089 --web ../web --data <dir>   # then use curl / a browser
 ```
 
-The main dev machine is Linux with **no Swift toolchain**, so nothing compiles locally. Compile and test verification comes from GitHub Actions (`.github/workflows/build.yml`, macOS runner). On every push it runs `swift test`, `xcodegen` and an unsigned device build, then packages `EosFollow.ipa`. Write Swift carefully, and say plainly when a change is unverified.
+The web UI can be checked visually with headless Chromium (installed here). It needs `--timeout`, because the
+SSE stream never finishes loading:
+`chromium --headless=new --no-sandbox --window-size=1280,860 --timeout=4000 --screenshot=out.png "http://localhost:8089/#follow/1"`.
+There is no Node.js, so JS can only be tested in the browser.
 
-**Distribution:** the user never pays Apple. The app is sideloaded with SideStore / LiveContainer using a free Apple ID. CI publishes the unsigned IPA to the GitHub Release `latest` on each push to `main`, and to a `vX.Y` release on version tags. Don't add anything that needs a paid account or special entitlements (multicast, push, App Groups, iCloud, TestFlight).
-
-The project is pinned to `SWIFT_VERSION 5.9` (Swift 5 language mode, not Swift 6 strict concurrency).
+CI (`.github/workflows/build.yml`, ubuntu) runs the tests and both builds. It publishes
+`eos-follow-teensy41.hex`, the Linux bridge binary and `fake_eos.py` to Release `latest` (every push to
+`main`) and to `vX.Y` (tags).
 
 ## Architecture
 
-Two layers. Keep protocol logic in the package so it stays testable without iOS:
+- **`firmware/lib/EosCore/`** holds all the logic, with no hardware dependencies (std C++17 + ArduinoJson).
+  It compiles for Teensy, the native tests and the host program.
+  - `osc` handles OSC encode/decode and SLIP.
+  - `eos` parses `/eos/out/...` and holds the read-only allow-list and query builders.
+  - `sacn` parses E1.31 and selects sources per universe (highest priority wins; 2.5 s timeout).
+  - `model` holds `Config`, `NotesBook` (steps per cue key and spot) and `SpotTracker` (current step and ON/OFF per spot).
+  - `http` is a request parser and response serializer.
+  - `bridge` ties it all together.
+- **`Bridge`** is fed by a platform layer:
+  - Inputs: `eosConnected/eosPacket/eosDisconnected`, `sacnPacket`, `handle(HttpRequest)`, `tick`.
+  - Outputs: `nextQuery` (SLIP frames to Eos), `nextEvent` (SSE chunks), `universes()` + `connectionVersion()` (multicast joins), `config().eosIp`.
+  - Files go through the `Storage` interface: `/config.json` and `/shows/<show>.json`.
+- **Platform layers** only move bytes. `firmware/src/teensy/main.cpp` uses QNEthernet, SD and mDNS
+  `eosfollow`, and serves gzipped assets from the generated `include/web_assets.h`.
+  `firmware/src/host/main.cpp` uses POSIX `poll()` and serves `../web` from disk. The `build_src_filter`
+  in `platformio.ini` picks one per environment.
+- **`web/`** is plain HTML/CSS/JS with no build step. It gets live state from `GET /events` (SSE events
+  `live`, `levels`, and `cues`/`notes`/`config` version bumps that trigger refetches) and uses the REST API
+  in `docs/api.md`. Deep links: `#show`, `#follow/<1-10|all>`, `#edit`, `#setup`.
 
-- **`EosKit/`** (Swift package, Foundation only, no UIKit/Network): `OSCMessage` encodes and decodes OSC; bundles are flattened. `SLIP` handles framing, including a streaming decoder for partial TCP reads. `EosParser` turns `/eos/out/...` messages into `EosEvent` values. `EosRequest` builds outgoing messages. `EosChannelText` reads the free-form `/eos/out/active/chan` string. `ChannelListParser` reads "1-10, 21, 50 thru 55".
-- **`EosFollow/`** (iOS app):
-  - `EosConnection` is an `NWConnection` wrapper: SLIP framing, auto-reconnect, callbacks on the main actor.
-  - `EosStore` is the single `@Observable` state, injected through `.environment`. It turns `EosEvent`s into UI state.
-  - `ChannelPoller` handles channel levels.
-  - `AppSettings` is persisted in UserDefaults.
-  - The views read `EosStore`.
-
-Data flow: TCP bytes → `SLIP.Decoder` → `OSCMessage.decodePacket` → `EosParser.parse` → `EosStore.handle`.
-
-Key Eos behaviors the design depends on:
-- **Startup sequence.** On connect, the store sends `/eos/user=<oscUser>`, `/eos/subscribe=1` and a ping, then fetches cues. It pings every 5 s and reconnects if nothing has arrived for 15 s.
-- **Cue fetch.** Fetching asks for the cue count first, then requests each cue one by one by index. The new cues are collected separately and only shown once all of them have arrived. Any `/eos/out/notify/cue/<list>` triggers a debounced full re-fetch.
-- **Showing the active list.** With `cueList == 0`, the displayed list switches to whichever list the active cue belongs to.
-- **Channel levels are polled** (sACN is ruled out: the multicast entitlement needs a paid account). Eos has no OSC way to ask a channel's level, so `ChannelPoller` selects each channel in turn (`/eos/chan`) and reads back the implicit `active/chan` text and the intensity wheel. It does this on a **dedicated OSC user**, so the operator's command line is untouched. Wheel values are matched to the channel named in the last `active/chan` message.
+Key behaviors:
+- **Cue keys.** Notes are keyed by the Eos cue **UID**, falling back to `"list/number"`, so they survive
+  renumbering.
+- **Spot steps.** When the active cue changes, each spot resets to step 0. ON/OFF is the spot's state at
+  the start of the cue, updated by the IN/OUT steps reached so far.
+- **Cue fetch.** The bridge requests the count, then asks for cues by index with at most 16 requests
+  outstanding. It shows the list once complete, or after 5 s with no reply. A `notify` from Eos triggers a
+  re-fetch 300 ms later.
+- **Saving.** Notes are saved 1 s after the last edit. A file is written to a temp file and then renamed.
 
 ## Unverified assumptions
 
-These come from forum posts and memory, not ETC docs, and are flagged ⚠ in `ROADMAP.md`. If behavior looks wrong, check here first, against real console OSC logs:
-- The argument indices in the cue "list" reply (documented in `EosParser.cue(...)`).
-- The text format of `/eos/out/active/chan` (label, `[level]`, `@ Pr 3` reference).
-- Whether the implicit wheel and channel output follow the OSC user set with `/eos/user`.
+These come from memory and forum posts. Check them first if data looks wrong, using real Eos OSC logs:
+- Cue "list" reply argument indices (`cueFromArgs` in `eos.cpp`).
+- Patch reply indices: address = 5, intensity address = 6 (`patchFromArgs`).
+- Whether Eos uses the absolute-address convention 513 = universe 2 / address 1.
 
 ## Workflow
 
-- After every change: update `ROADMAP.md` (tick items, bump "Last updated", add milestone rows), commit to `main`, push to GitHub (`CB-Lux/eos-follow`, private), and tag milestones (`v0.1`, `v0.2`, …). Pushing the tag publishes that version's IPA. The user wants every version recoverable and GitHub always current.
-- UI mockup (Design canvas): https://claude.ai/artifact/Ld4TZCQm4rEqctepVoPUS2. When changing the UI, update the mockup too.
+- After every change: update `ROADMAP.md` (tick items, bump "Last updated", version history), commit to `main`,
+  push to GitHub (`CB-Lux/eos-follow`, private), and tag milestones (`v0.2`, …). Pushing a tag publishes its
+  release files. The user wants every version recoverable.
+- The user never pays Apple and now targets the Teensy. Don't reintroduce the iOS app or anything that needs
+  paid services.

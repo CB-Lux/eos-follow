@@ -1,0 +1,105 @@
+// Bridge data: settings, follow-spot notes, and per-spot progress through the notes.
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace eos {
+
+constexpr int kSpots = 10;
+constexpr size_t kMaxText = 200;
+constexpr size_t kMaxStepsPerCue = 40;
+constexpr size_t kMaxNotedCues = 2000;
+constexpr size_t kMaxChannels = 96;
+
+// ---- Settings (config.json) ------------------------------------------------
+
+struct ChannelConfig {
+  int channel = 0;
+  std::string label;
+  int address = 0;     // Eos absolute address of the intensity (513 = 2/1), 0 = unknown
+  bool wide = false;   // 16-bit intensity (address = coarse, address+1 = fine)
+};
+
+struct Config {
+  std::string eosIp;
+  int cueList = 0;  // 0 = follow the list of the active cue
+  bool dhcp = true;
+  std::string ip = "10.101.50.50", mask = "255.255.0.0", gateway = "0.0.0.0";
+  std::vector<ChannelConfig> channels;
+
+  std::string toJson() const;
+  bool fromJson(const std::string &json, std::string &error);
+};
+
+// ---- Follow-spot notes (shows/<show>.json) -------------------------------
+
+// One thing a follow-spot operator does inside an Eos cue.
+struct Step {
+  std::string action;  // "in", "out", "change", "note"
+  std::string target, size, color, intensity, text;
+};
+
+struct Spot {
+  std::string name, op, color;
+};
+
+class NotesBook {
+ public:
+  struct Entry {
+    int list = 0;
+    std::string number, label;  // for display / orphan detection
+    std::array<std::vector<Step>, kSpots> steps;
+    bool empty() const;
+  };
+
+  NotesBook();
+
+  std::array<Spot, kSpots> spots;
+  std::map<std::string, Entry> cues;  // by cue key (Eos UID or "list/number")
+
+  const std::vector<Step> &steps(const std::string &key, int spot) const;
+
+  // Replaces one spot's steps for one cue from a JSON body
+  // {"list":1,"number":"10","label":"...","steps":[{...}]}. spot is 0-based.
+  bool setStepsJson(const std::string &key, int spot, const std::string &json, std::string &error);
+  bool setSpotsJson(const std::string &json, std::string &error);
+
+  std::string toJson() const;
+  bool fromJson(const std::string &json, std::string &error);
+  void clear();
+};
+
+// ---- Live progress of each spot through its steps ------------------------
+
+class SpotTracker {
+ public:
+  struct State {
+    int step = 0;        // current step index in the active cue
+    bool on = false;     // spot should be lit
+    bool onAtCueStart = false;
+  };
+
+  // Active Eos cue changed: every spot starts at its first step.
+  void cueChanged(const std::string &key, const NotesBook &book);
+  // Notes edited: keep position, re-evaluate.
+  void notesChanged(const NotesBook &book);
+  bool next(int spot, const NotesBook &book);
+  bool prev(int spot, const NotesBook &book);
+  void reset(int spot, const NotesBook &book);
+
+  const State &state(int spot) const { return states_[spot]; }
+  const std::string &cueKey() const { return key_; }
+
+ private:
+  void recompute(int spot, const NotesBook &book);
+  std::string key_;
+  std::array<State, kSpots> states_{};
+};
+
+std::string sanitizeFileName(const std::string &name);
+
+}  // namespace eos

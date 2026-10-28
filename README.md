@@ -1,42 +1,80 @@
 # Eos Follow
 
-iPhone/iPad remote display for ETC Eos: shows the active cue list (number, label, up/down times,
-delay, follow/hang) and follows the active cue, plus a panel with live intensities of chosen channels.
+A small box on the show network (**Teensy 4.1 + Ethernet**) that reads an ETC Eos console and
+serves a web page to any phone, tablet or computer, with no app to install:
 
-## Install on iPhone / iPad (no Mac, no paid Apple account)
+- **Show:** the cue list following the running cue (labels, times, delay/follow/hang), and live
+  intensities of chosen channels.
+- **Follow:** a big screen for each follow-spot operator (up to 10). It shows what to do in the current
+  cue step by step (IN, OUT, back IN…), whether the spot should be ON or OFF, and a standby for the
+  next cue. There is also an overview of all spots for the stage manager.
+- **Edit:** write the follow-spot steps for each cue. Saved on the bridge and shown live on every screen.
+- **Setup:** console IP, channels, spot and operator names, backup / restore.
 
-GitHub Actions builds an **unsigned IPA** on every push:
-- newest build: GitHub › Releases › **latest** › `EosFollow.ipa`
-- fixed versions: GitHub › Releases › `v0.2`, `v1.0`, …
+**Read-only:** the bridge never controls Eos. It only *asks* questions (`/eos/get/…`,
+`/eos/subscribe`, `/eos/ping`), and everything else is blocked in the firmware. Channel levels are read
+passively from sACN. See [Safety](#safety).
 
-Download the IPA on the device and open it with **SideStore** (signed with your free Apple ID,
-refreshed every 7 days by SideStore) or import it into **LiveContainer** (no 3-app limit, the app
-does not expire on its own). The repo is private, so download while logged in to GitHub in Safari.
+The earlier iOS app is kept on the `ios-app` branch (tag `ios-final`).
 
-## Build locally (optional, Mac with Xcode 15+)
+## Hardware
+
+| Part | Notes |
+|---|---|
+| Teensy 4.1 | the version without PSRAM is fine |
+| Teensy 4.1 Ethernet kit (MagJack + cable) | wired Ethernet to the show network |
+| microSD card | any size, FAT32; holds settings and notes |
+| USB power supply (5 V) | or a PoE splitter with USB output |
+| small case | |
+
+Phones and tablets connect through the show network's Wi-Fi access point.
+
+## Install the firmware
+
+1. Download `eos-follow-teensy41.hex` from GitHub › Releases › **latest** (or a version such as `v0.2`).
+2. Install the free [Teensy Loader](https://www.pjrc.com/teensy/loader.html) (Windows / Mac / Linux).
+3. Connect the Teensy by USB, open the `.hex` file in Teensy Loader, then press the button on the Teensy.
+
+## First start
+
+1. Plug in Ethernet + power. The bridge uses DHCP. Without DHCP it falls back to **10.101.50.50 / 255.255.0.0**
+   (changeable in Setup).
+2. Open `http://eosfollow.local` or the bridge's IP in a browser. The USB serial monitor at 115200 baud
+   also prints the address.
+3. **Setup** tab: enter the Eos IP and add the channels to monitor (`1-10, 21`), then press
+   **Fetch addresses from Eos** and **Save**.
+4. On Eos: *Setup › System › Show Control › OSC*: enable OSC and set the TCP format to **1.1** (port 3037).
+   sACN output must be on the network (the usual setup).
+5. Name the spots and operators in Setup, then write steps in **Edit**.
+6. Operators open the page, choose **Follow** and pick their spot. Bookmark `http://eosfollow.local/#follow/1` …
+   `#follow/10` for each device.
+
+## Safety
+
+- The firmware has no generic "send": the only path to Eos is `isAllowedQuery()`
+  (`firmware/lib/EosCore/src/eos.cpp`), checked twice. It allows exactly `/eos/subscribe`, `/eos/ping` and
+  `/eos/get/…` without wildcards. Unit tests verify that commands, keys, channel selection and user changes
+  are refused. Setup › Status shows the number of queries sent and refused.
+- Channel levels come from **listening** to sACN. The bridge never selects channels.
+- To check on a real console, watch Eos's incoming OSC log (Diagnostics tab): only get/subscribe/ping
+  should appear. For extra isolation, a managed switch can restrict the bridge to TCP 3037 towards the console.
+
+## Develop and test without hardware
+
+Needs [PlatformIO](https://platformio.org) (`pipx install platformio`).
 
 ```sh
-brew install xcodegen
-xcodegen            # creates EosFollow.xcodeproj
-open EosFollow.xcodeproj
+cd firmware
+pio test -e native                    # unit tests (protocol, sACN, notes, read-only guard, full bridge)
+pio run -e teensy41                   # firmware → .pio/build/teensy41/firmware.hex
+pio run -e host                       # the same bridge as a PC program
+
+python3 ../tools/fake_eos.py --sacn-target 127.0.0.1 &      # fake console: cues, GOs, sACN
+.pio/build/host/program --port 8080 --web ../web --data ./bridge-data
+# open http://localhost:8080, Setup: Eos IP 127.0.0.1, channels 1-10
 ```
-A free "Personal Team" in Xcode is enough to run on your own device. Protocol tests:
-`cd EosKit && swift test`.
 
-## Console setup
+`fake_eos.py` prints any message from the bridge that is not a read-only query in red.
+The PC program can also run the bridge for real, e.g. on a Raspberry Pi or a laptop.
 
-Setup › System › Show Control › OSC: enable **OSC TCP**, format **1.1** (SLIP, port 3037).
-In the app, open Settings, enter the console IP, pick an OSC user (default 99) and the channels
-(`1-10, 21, 50 thru 55`). Works with Eos Nomad on a Mac/PC for testing.
-
-## How it works
-
-- `EosKit/` – OSC encoding, SLIP framing, parser for `/eos/out/...` messages (no UIKit, unit tested).
-- `EosFollow/Net/EosConnection.swift` – TCP connection, auto-reconnect.
-- `EosFollow/Store/EosStore.swift` – subscribes, fetches the cue list, tracks active/pending cue,
-  re-fetches when the console reports a cue change.
-- `EosFollow/Store/ChannelPoller.swift` – Eos has no OSC "get channel level", so the app selects each
-  monitored channel in turn **on its own OSC user** and reads back the intensity wheel and
-  `/eos/out/active/chan` text (label, preset reference). Refresh rate = channels × interval.
-- Following: the list auto-scrolls to the active cue. Scrolling by hand pauses following;
-  tap "Follow active cue" to resume.
+API reference: [docs/api.md](docs/api.md). Roadmap and test checklist: [ROADMAP.md](ROADMAP.md).

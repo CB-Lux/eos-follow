@@ -1,0 +1,122 @@
+// The whole bridge logic, independent of hardware. A platform layer (Teensy or host PC)
+// owns the sockets and files and feeds this class; see src/teensy and src/host.
+#pragma once
+
+#include <cstdint>
+#include <deque>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "eos.h"
+#include "http.h"
+#include "model.h"
+#include "sacn.h"
+
+namespace eos {
+
+constexpr const char *kFirmwareVersion = "0.2.0";
+constexpr uint16_t kEosTcpPort = 3037;
+
+class Storage {
+ public:
+  virtual ~Storage() = default;
+  virtual bool read(const std::string &path, std::string &out) = 0;
+  // Must replace the file atomically (write temp, then rename).
+  virtual bool write(const std::string &path, const std::string &data) = 0;
+};
+
+class Bridge {
+ public:
+  explicit Bridge(Storage &storage) : storage_(storage) {}
+
+  void begin(uint32_t now);
+  void tick(uint32_t now);
+
+  const Config &config() const { return config_; }
+  // Changes when the Eos IP or the monitored universes change.
+  uint32_t connectionVersion() const { return connectionVersion_; }
+
+  // ---- Eos (TCP 3037, OSC 1.1 SLIP) -------------------------------------
+  void eosConnected(uint32_t now);
+  void eosDisconnected();
+  void eosPacket(const uint8_t *data, size_t len, uint32_t now);  // one SLIP-decoded packet
+  bool eosStale(uint32_t now) const;
+  // Next frame to send. Only read-only queries ever come out of here.
+  bool nextQuery(std::vector<uint8_t> &slipFrame);
+
+  // ---- sACN ---------------------------------------------------------------
+  void sacnPacket(const uint8_t *data, size_t len, uint32_t now);
+  std::vector<uint16_t> universes() const;
+
+  // ---- HTTP / Server-Sent Events ----------------------------------------
+  HttpResponse handle(const HttpRequest &req, uint32_t now);
+  // Full current state for a newly connected /events client.
+  std::string sseSnapshot() const;
+  // Next event to broadcast to all /events clients ("event: x\ndata: {...}\n\n").
+  bool nextEvent(std::string &chunk, uint32_t now);
+
+  // For tests and status.
+  const std::vector<Cue> &cues() const { return cues_; }
+  const NotesBook &notes() const { return notes_; }
+  const SpotTracker &spots() const { return tracker_; }
+  uint32_t queriesSent() const { return sent_; }
+  uint32_t queriesRefused() const { return refused_; }
+  // Queues a query if it passes the read-only allow-list; otherwise counts it as refused.
+  bool queue(const OscMessage &msg);
+
+  std::string liveJson() const;
+  std::string levelsJson() const;
+  std::string cuesJson() const;
+
+ private:
+  void handleEvent(const EosEvent &ev, uint32_t now);
+  void startCueFetch(uint32_t now);
+  void publishCues();
+  void setActiveKey(const std::string &key);
+  std::string keyFor(int list, const std::string &number) const;
+  void loadNotesFor(const std::string &show);
+  void saveNotes();
+  void saveConfig();
+  void rebuildUniverses();
+  int levelPercent(const ChannelConfig &c) const;
+  HttpResponse handleApi(const HttpRequest &req, uint32_t now);
+
+  Storage &storage_;
+  Config config_;
+  NotesBook notes_;
+  SpotTracker tracker_;
+  SacnUniverses sacn_;
+
+  // Eos connection
+  bool eosConnected_ = false;
+  uint32_t lastRx_ = 0, lastPing_ = 0;
+  std::deque<OscMessage> queries_;
+  uint32_t sent_ = 0, refused_ = 0;
+  std::string showName_;
+
+  // Cue list
+  int displayedList_ = 1;
+  std::vector<Cue> cues_;
+  std::map<int, Cue> incoming_;  // by index, while fetching
+  int expected_ = -1, nextIndex_ = 0;
+  uint32_t fetchActivity_ = 0, refetchAt_ = 0;
+  bool loading_ = false;
+
+  // Live cue state
+  bool hasActive_ = false, hasPending_ = false;
+  int activeList_ = 0, pendingList_ = 0;
+  std::string activeNumber_, pendingNumber_, activeText_, pendingText_;
+  float progress_ = 0;
+
+  // Patch fetch requests (channel numbers)
+  std::map<int, bool> patchWanted_;
+
+  // Change tracking
+  uint32_t cuesVersion_ = 1, notesVersion_ = 1, configVersion_ = 1, connectionVersion_ = 1;
+  bool liveDirty_ = true, levelsDirty_ = true, cuesDirty_ = false, notesDirty_ = false, configDirty_ = false;
+  bool notesUnsaved_ = false;
+  uint32_t notesChangedAt_ = 0, lastLive_ = 0, lastLevels_ = 0, lastHeartbeat_ = 0, now_ = 0;
+};
+
+}  // namespace eos
