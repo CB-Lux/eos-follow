@@ -16,10 +16,10 @@ _Last updated: 2026-10-28_
 - [x] CI produces unsigned IPA → GitHub Release `latest` (every push to main) and `vX.Y` (tags)
 
 ## Phase 1 – First build (no Mac needed)
-- [ ] Repo pushed to GitHub
-- [ ] CI build passes (GitHub › Actions tab) – fix compile errors if any
-- [ ] `swift test` passes in `EosKit` (in CI)
-- [ ] IPA appears under Releases › latest
+- [x] Repo pushed to GitHub (https://github.com/CB-Lux/eos-follow)
+- [x] CI build passes (first try, Xcode 16.4)
+- [x] `swift test` passes in `EosKit` (13/13, in CI)
+- [x] IPA appears under Releases › latest (https://github.com/CB-Lux/eos-follow/releases/tag/latest)
 - [ ] IPA installs via SideStore on iPhone
 - [ ] IPA runs inside LiveContainer
 - [ ] App launches on iPad (side-by-side layout)

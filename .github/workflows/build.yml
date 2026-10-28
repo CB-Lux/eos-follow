@@ -16,7 +16,7 @@ jobs:
   build:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Protocol tests (EosKit)
         working-directory: EosKit
@@ -44,7 +44,7 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/EosFollow.app Payload/
           zip -qry EosFollow.ipa Payload
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: EosFollow-ipa
           path: EosFollow.ipa
