@@ -7,6 +7,7 @@ _Last updated: 2026-10-28_
 ---
 
 ## Phase 0 – Foundation ✅
+- [x] UI mockup (iPad, iPhone, Settings): https://claude.ai/artifact/Ld4TZCQm4rEqctepVoPUS2
 - [x] Swift protocol package `EosKit` (OSC encode/decode, SLIP framing, Eos parser, unit tests)
 - [x] iOS app: TCP connection with auto-reconnect, cue list, follow mode, channel grid, settings
 - [x] XcodeGen project (`project.yml`)
