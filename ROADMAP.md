@@ -2,7 +2,7 @@
 
 Status legend: `[ ]` open · `[x]` done · `[~]` in progress / partly working
 
-_Last updated: 2026-10-28_
+_Last updated: 2026-10-29_
 
 ---
 
@@ -20,7 +20,7 @@ _Last updated: 2026-10-28_
 - [x] `tools/fake_eos.py`: fake console (cues, GOs, sACN) that flags forbidden messages
 - [x] 17 unit tests pass; end-to-end test PC bridge ↔ fake Eos: cues, follow, patch fetch, levels, notes, live updates, 0 forbidden
 - [x] CI on Linux: tests + firmware + PC build → Releases `latest` / `vX.Y`
-- [x] Web UI mockup (Show, Follow phone – clickable, Overview, Edit, Setup): same canvas, page "Web bridge"
+- [x] Web UI mockup (Show, Follow phone + iPad – clickable, Overview, Edit, Setup): same canvas, page "Web bridge"
 - [x] 3D-printable case (OpenSCAD, parametric): `hardware/case/` – dimensions not yet measured
 
 ## Phase 1 – Bench test with the Teensy (needs hardware)
