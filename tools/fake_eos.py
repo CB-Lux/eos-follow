@@ -165,7 +165,7 @@ class Console:
                 follow = 2000 if n == "12.5" else -1
                 a = [i, UIDS[n], label, up, -1, down, -1] + [-1] * 9 + ["M" if n == "10" else "", "", "", ""]
                 a += [follow, -1, 0, 0, 0, 0, 0, "Haze must be up" if n == "12" else "", "Act 1" if float(n) < 30 else "Act 2"]
-                send(f"/eos/out/get/cue/1/{n}/0/list/{i}/{len(CUES)}", *a)
+                send(f"/eos/out/get/cue/1/{n}/0/list/0/1", *a)  # like a real Eos: index is arg 0
         elif parts[2:3] == ["patch"] and len(parts) == 4:
             ch = int(parts[3])
             send(f"/eos/out/get/patch/{ch}/1/list/0/1", 0, f"P{ch}", LABELS.get(ch, ""), "ETC", "Source Four", ch, ch)

@@ -2,7 +2,7 @@
 
 Status legend: `[ ]` open · `[x]` done · `[~]` in progress / partly working
 
-_Last updated: 2026-10-29_
+_Last updated: 2026-11-04_
 
 ---
 
@@ -24,12 +24,12 @@ _Last updated: 2026-10-29_
 - [x] 3D-printable case (OpenSCAD, parametric): `hardware/case/` – dimensions not yet measured
 
 ## Phase 1 – Bench test with the Teensy (needs hardware)
-- [ ] Buy: Teensy 4.1, Ethernet kit, microSD card, USB supply, rubber feet
+- [~] Buy: Teensy 4.1, Ethernet kit (soldered ✅), microSD card (not yet), USB supply, rubber feet
 - [ ] Measure the boards, adjust `hardware/case/eos_follow_case.scad`, print the fit test, then base + lid
 - [ ] Boards fit, ports line up, SD card can be inserted/removed, lid snaps on
-- [ ] Flash `eos-follow-teensy41.hex` with the Teensy Loader
-- [ ] Serial monitor shows the IP; `http://eosfollow.local` opens
-- [ ] DHCP works; the static fallback works without DHCP
+- [x] Flash `eos-follow-teensy41.hex` with the Teensy Loader
+- [~] Serial monitor shows the IP ✅; page opens by IP ✅; `http://eosfollow.local` not yet confirmed
+- [~] DHCP works ✅; the static fallback works without DHCP
 - [ ] SD card: settings + notes survive a power cycle
 - [ ] Run `tools/fake_eos.py` on a laptop and point the bridge at it: cue list, GOs, levels
 - [ ] 10+ browsers connected at once (phones + laptop), all update live
@@ -40,10 +40,11 @@ Setup: Eos OSC enabled, TCP format 1.1 (port 3037); sACN output on.
 
 **Safety**
 - [ ] Eos Diagnostics OSC log: only `/eos/get`, `/eos/subscribe`, `/eos/ping` from the bridge
-- [ ] Setup › Status: "Refused" stays 0
+- [x] Setup › Status: "Refused" stays 0 (Nomad, 185 queries)
 - [ ] Console operator sees no effect at all (command line, selection, user)
 
-**Cue list** (⚠ argument order not yet verified against a real console)
+**Cue list** (⚠ argument order only partly verified: uid, label, up time, block look right on Nomad)
+- [x] Fixed in v0.2.2: only one cue showed – the `list/<i>/<n>` in the reply address is always 0 on a real Eos, the cue index is argument 0
 - [ ] All cues appear in the right order, labels correct
 - [ ] Up/down times, delay, follow, hang correct (decimals, minutes)
 - [ ] Cue parts, Eos notes, scenes
@@ -93,3 +94,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | ios-final | 2026-10-28 | Last iOS version, archived on branch `ios-app` |
 | v0.2 | 2026-10-28 | Teensy web bridge: read-only Eos, sACN levels, follow-spot notes, 4-mode web UI |
 | v0.2.1 | 2026-10-28 | Same as v0.2 + CI fix so the release contains the firmware (v0.2 has no release files) |
+| v0.2.2 | 2026-11-04 | First Nomad test: full cue list loads (cue index read from argument 0, not the reply address) |

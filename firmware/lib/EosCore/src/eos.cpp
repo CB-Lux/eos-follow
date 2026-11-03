@@ -36,7 +36,8 @@ int argInt(const OscMessage &m, size_t i) {
 // 13 preheat, 14 curve, 15 rate, 16 mark, 17 block, 18 assert, 19 link, 20 follow time,
 // 21 hang time, 22 all fade, 23 loop, 24 solo, 25 timecode, 26 part count, 27 notes,
 // 28 scene, 29 scene end, 30 cue part index.
-// UNVERIFIED against a real console – adjust here if labels/times look shifted.
+// Seen right on a real Nomad: 1 uid, 2 label, 3 up time, 17 block. The rest is UNVERIFIED –
+// adjust here if labels/times look shifted.
 Cue cueFromArgs(int list, const std::string &number, int part, const OscMessage &m) {
   Cue c;
   c.list = list;
@@ -101,14 +102,13 @@ EosEvent parseEos(const OscMessage &msg) {
         ev.list = list;
         ev.count = argInt(msg, 0);
       } else if (p.size() >= 8 && p[7] == "list") {
-        // /eos/out/get/cue/<list>/<cue>/<part>/list/<index>/<count>
+        // /eos/out/get/cue/<list>/<cue>/<part>/list/<i>/<n>: <i>/<n> page the reply itself (a real Eos
+        // always sends 0), so the cue's position in the list is argument 0, never the address.
         int part = 0;
         toInt(p[6], part);
         ev.type = EventType::Cue;
         ev.list = list;
         ev.cue = cueFromArgs(list, p[5], part, msg);
-        int index;
-        if (p.size() >= 9 && toInt(p[8], index)) ev.cue.index = index;  // address index is authoritative
       }
     } else if (p[3] == "patch" && p.size() >= 7 && p[6] == "list") {
       // /eos/out/get/patch/<chan>/<part>/list/<index>/<count>

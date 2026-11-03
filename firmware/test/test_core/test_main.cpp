@@ -26,7 +26,7 @@ static std::vector<OscMessage> decodeAll(const std::vector<uint8_t> &packet) {
 static OscMessage cueReply(int list, const char *number, int index, const char *uid, const char *label,
                            int up, int down) {
   OscMessage m;
-  m.address = "/eos/out/get/cue/" + std::to_string(list) + "/" + number + "/0/list/" + std::to_string(index) + "/40";
+  m.address = "/eos/out/get/cue/" + std::to_string(list) + "/" + number + "/0/list/0/1";  // as a real Eos sends it
   m.args = {OscArg::ofInt(index), OscArg::ofString(uid), OscArg::ofString(label),
             OscArg::ofInt(up), OscArg::ofInt(-1), OscArg::ofInt(down), OscArg::ofInt(-1)};
   for (int i = 7; i <= 15; ++i) m.args.push_back(OscArg::ofInt(-1));
