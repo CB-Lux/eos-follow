@@ -79,7 +79,8 @@ Key behaviors:
 
 These come from memory and forum posts. Check them first if data looks wrong, using real Eos OSC logs:
 - Cue "list" reply argument indices (`cueFromArgs` in `eos.cpp`). Seen right on Nomad: 1 uid, 2 label, 3 up,
-  17 block. Verified: the `list/<i>/<n>` at the end of the reply address is always `0/1`; the index is argument 0.
+  17 block. Verified: `<i>` in the `list/<i>/<n>` at the end of the reply address is always 0, so the index comes
+  from argument 0.
 - Patch reply indices: address = 5, intensity address = 6 (`patchFromArgs`).
 - Whether Eos uses the absolute-address convention 513 = universe 2 / address 1.
 
