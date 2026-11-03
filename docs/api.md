@@ -43,6 +43,7 @@ On connect: `live` and `levels` snapshots. Then:
 | GET | `/api/backup` | | notes file download |
 | PUT | `/api/backup` | notes file | replaces all notes of the current show |
 | GET | `/api/status` | | firmware, uptime, Eos, queries sent/refused, sACN universes |
+| GET | `/api/debug/osc` | | last 100 messages received from Eos (pings left out), `"<ms> <address> <type>:<value> …"` |
 
 Cue **key** = Eos cue UID (stable when cues are renumbered), or `"list/number"` if Eos sent no UID.
 Channel **address** = Eos absolute address of the intensity: `(universe-1)*512 + address` (2/1 = 513).

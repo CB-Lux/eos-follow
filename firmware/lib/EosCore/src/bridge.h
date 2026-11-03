@@ -15,7 +15,7 @@
 
 namespace eos {
 
-constexpr const char *kFirmwareVersion = "0.2.2";
+constexpr const char *kFirmwareVersion = "0.2.3";
 constexpr uint16_t kEosTcpPort = 3037;
 
 class Storage {
@@ -68,6 +68,7 @@ class Bridge {
   std::string liveJson() const;
   std::string levelsJson() const;
   std::string cuesJson() const;
+  std::string oscLogJson() const;
 
  private:
   void handleEvent(const EosEvent &ev, uint32_t now);
@@ -94,6 +95,7 @@ class Bridge {
   std::deque<OscMessage> queries_;
   uint32_t sent_ = 0, refused_ = 0;
   std::string showName_;
+  std::deque<std::string> oscLog_;  // last messages from Eos (pings left out), for checking real formats
 
   // Cue list
   int displayedList_ = 1;

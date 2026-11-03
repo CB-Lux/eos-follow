@@ -15,6 +15,7 @@ constexpr uint32_t kPingMs = 5000;
 constexpr uint32_t kStaleMs = 15000;
 constexpr uint32_t kFetchTimeoutMs = 5000;
 constexpr int kFetchWindow = 16;  // outstanding cue requests
+constexpr size_t kOscLogSize = 100;
 constexpr uint32_t kLiveMinMs = 100;
 constexpr uint32_t kLevelsMinMs = 200;
 constexpr uint32_t kHeartbeatMs = 15000;
@@ -132,7 +133,15 @@ void Bridge::eosPacket(const uint8_t *data, size_t len, uint32_t now) {
   lastRx_ = now;
   std::vector<OscMessage> msgs;
   oscDecodePacket(data, len, msgs);
-  for (const auto &m : msgs) handleEvent(parseEos(m), now);
+  for (const auto &m : msgs) {
+    if (m.address != "/eos/out/ping") {
+      std::string line = std::to_string(now) + " " + m.address;
+      for (const auto &a : m.args) line += " " + std::string(1, static_cast<char>(a.type)) + ":" + a.toString();
+      oscLog_.push_back(line);
+      if (oscLog_.size() > kOscLogSize) oscLog_.pop_front();
+    }
+    handleEvent(parseEos(m), now);
+  }
 }
 
 void Bridge::startCueFetch(uint32_t now) {
@@ -363,6 +372,15 @@ std::string Bridge::levelsJson() const {
   return out.empty() || out == "null" ? "{}" : out;
 }
 
+std::string Bridge::oscLogJson() const {
+  JsonDocument doc;
+  JsonArray arr = doc.to<JsonArray>();
+  for (const auto &line : oscLog_) arr.add(line);
+  std::string out;
+  serializeJson(doc, out);
+  return out;
+}
+
 std::string Bridge::cuesJson() const {
   JsonDocument doc;
   doc["list"] = displayedList_;
@@ -530,6 +548,7 @@ HttpResponse Bridge::handleApi(const HttpRequest &req, uint32_t now) {
     return HttpResponse::json(versionJson(notesVersion_));
   }
 
+  if (p == "/api/debug/osc" && get) return HttpResponse::json(oscLogJson());
   if (p == "/api/status" && get) {
     JsonDocument doc;
     doc["firmware"] = kFirmwareVersion;

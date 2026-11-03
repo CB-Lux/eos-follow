@@ -119,6 +119,7 @@ class Console:
             return
         n = CUES[self.active][0]
         self.broadcast(f"/eos/out/active/cue/1/{n}", float(self.progress))
+        self.broadcast("/eos/out/active/cue", float(self.progress))  # bare progress, must not clear the cue
         self.broadcast("/eos/out/active/cue/text", self.cue_text(self.active, int(self.progress * 100)))
         nxt = (self.active + 1) % len(CUES)
         self.broadcast(f"/eos/out/pending/cue/1/{CUES[nxt][0]}")

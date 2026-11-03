@@ -53,6 +53,8 @@ Setup: Eos OSC enabled, TCP format 1.1 (port 3037); sACN output on.
 - [ ] Large show (300+ cues) loads in acceptable time
 
 **Following**
+- [~] v0.2.3: active cue no longer cleared by a bare `/eos/out/active/cue <progress>` (suspected cause of "No active cue" on Nomad – confirm)
+- [x] `GET /api/debug/osc`: last 100 messages from Eos, to check real formats without the Eos Diagnostics tab
 - [ ] GO / Back / Go To Cue: active cue highlighted, progress bar, next cue outlined
 - [ ] Manual scroll pauses following; "Follow active cue" resumes
 
@@ -95,3 +97,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.2 | 2026-10-28 | Teensy web bridge: read-only Eos, sACN levels, follow-spot notes, 4-mode web UI |
 | v0.2.1 | 2026-10-28 | Same as v0.2 + CI fix so the release contains the firmware (v0.2 has no release files) |
 | v0.2.2 | 2026-11-04 | First Nomad test: full cue list loads (cue index read from argument 0, not the reply address) |
+| v0.2.3 | 2026-11-04 | Active cue kept when Eos sends the bare progress message; `/api/debug/osc` log of Eos messages |

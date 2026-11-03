@@ -175,6 +175,8 @@ void test_parse_active_pending_notify() {
   TEST_ASSERT_EQUAL_FLOAT(0.5f, a.progress);
   EosEvent none = parseEos(OscMessage{"/eos/out/active/cue", {}});
   TEST_ASSERT_TRUE(none.type == EventType::ActiveCue && !none.hasCue);
+  // A real Eos also sends the bare address with the progress while a cue is active.
+  TEST_ASSERT_TRUE(parseEos(OscMessage{"/eos/out/active/cue", {OscArg::ofFloat(0.5f)}}).type == EventType::None);
   EosEvent t = parseEos(OscMessage{"/eos/out/pending/cue/text", {OscArg::ofString("1/8 Night 5")}});
   TEST_ASSERT_TRUE(t.type == EventType::PendingCueText && t.text == "1/8 Night 5");
   EosEvent n = parseEos(OscMessage{"/eos/out/notify/cue/2", {OscArg::ofInt(1)}});

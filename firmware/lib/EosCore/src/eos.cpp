@@ -126,8 +126,11 @@ EosEvent parseEos(const OscMessage &msg) {
       ev.text = argStr(msg, 0);
     } else {
       ev.type = active ? EventType::ActiveCue : EventType::PendingCue;
-      // /eos/out/active/cue/<list>/<cue> = progress ; /eos/out/active/cue = no cue
-      if (p.size() >= 6 && toInt(p[4], ev.list)) {
+      // /eos/out/active/cue/<list>/<cue> = progress ; /eos/out/active/cue = no cue.
+      // A bare /eos/out/active/cue *with* an argument only repeats the progress: it must not clear the cue.
+      if (p.size() == 4 && !msg.args.empty()) {
+        ev.type = EventType::None;
+      } else if (p.size() >= 6 && toInt(p[4], ev.list)) {
         ev.hasCue = true;
         ev.number = p[5];
         if (active && !msg.args.empty()) {
