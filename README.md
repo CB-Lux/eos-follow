@@ -4,11 +4,13 @@ A small box on the show network (**Teensy 4.1 + Ethernet**) that reads an ETC Eo
 serves a web page to any phone, tablet or computer, with no app to install:
 
 - **Show:** the cue list following the running cue (labels, times, delay/follow/hang), and live
-  intensities of chosen channels.
-- **Follow:** a big screen for each follow-spot operator (up to 10). It shows what to do in the current
-  cue step by step (IN, OUT, back IN…), whether the spot should be ON or OFF, and a standby for the
-  next cue. There is also an overview of all spots for the stage manager.
+  intensities of chosen channels. The **Follow cues** button also shows each spot's steps under every cue.
+- **Follow:** a big screen for each follow-spot operator (up to 10). It lists every cue where that spot
+  has something to do. The running cue is highlighted, with its steps marked one by one (IN, OUT,
+  back IN…), and the standby cue is outlined. It also shows whether the spot should be ON or OFF. There is
+  also an overview of all spots for the stage manager.
 - **Edit:** write the follow-spot steps for each cue. Saved on the bridge and shown live on every screen.
+  To move steps to another cue, drag a step (⠿) or a spot tab onto a cue on the left, or use "Move…".
 - **Setup:** console IP, channels, spot and operator names, backup / restore.
 
 **Read-only:** the bridge never controls Eos. It only *asks* questions (`/eos/get/…`,

@@ -25,7 +25,10 @@ const S = {
   follow: true,
   lastActiveKey: null,
   spot: prefs.get('spot', 0),          // 0-based, -1 = overview
-  edit: { key: null, spot: 0, draft: null, dirty: false, meta: null },
+  showSteps: prefs.get('showSteps', false),  // Show view: follow steps under each cue
+  edit: { key: null, spot: 0, draft: null, dirty: false, meta: null, dragging: null, moving: null },
+  followSig: '',                      // Follow view: spot|active|pending the list was built for
+  followScrolled: '',                 // spot|active it last scrolled to (manual scrolling stays until the next GO)
   setupDirty: false,
 };
 
@@ -101,6 +104,7 @@ function parseChannelList(text) {
 async function loadCues() {
   const j = await api('GET', '/api/cues');
   S.cues = j.cues || [];
+  S.followSig = '';
   S.list = j.list;
   renderCueList();
   renderFollow();
@@ -109,6 +113,7 @@ async function loadCues() {
 
 async function loadNotes() {
   S.notes = await api('GET', '/api/notes');
+  S.followSig = '';
   if (!S.edit.dirty) S.edit.draft = null;
   renderSpotSelect();
   renderCueList();
@@ -168,7 +173,21 @@ function renderStatus(bridgeLost) {
 
 // ---- Show view -------------------------------------------------------------
 
+// Follow steps of every spot that has some in this cue, one compact line per spot.
+function cueStepsHtml(key) {
+  const spots = spotsWithNotes(key);
+  if (!spots.length) return '';
+  return `<div class="cue-steps">${spots.map((i) => {
+    const s = spotInfo(i);
+    return `<div class="cs-row"><span class="spot-chip" style="background:${esc(s.color)}"></span><span class="who">${esc(s.name)}</span>
+      ${stepsFor(key, i).map((st) => `<span class="cs-step"><span class="act ${esc(st.action)}">${actionLabel(st.action)}</span>${esc(stepMain(st))}</span>`).join('')}</div>`;
+  }).join('')}</div>`;
+}
+
 function renderCueList() {
+  const tg = $('fsToggle');
+  tg.setAttribute('aria-pressed', String(S.showSteps));
+  tg.classList.toggle('on', S.showSteps);
   $('listTitle').textContent = `Cue List ${S.list}`;
   $('cueCount').textContent = S.cues.length ? `${S.cues.length} cues` : '';
   const empty = $('cueEmpty');
@@ -191,7 +210,7 @@ function renderCueList() {
         ${c.hang ? `<span class="badge h">H ${esc(c.hang)}</span>` : ''}
         ${c.mark ? '<span class="badge m">M</span>' : ''}
         ${fs ? `<span class="badge fs" title="Follow spots with notes">FS ${fs}</span>` : ''}
-      </span></div></li>`;
+      </span></div>${S.showSteps ? cueStepsHtml(c.key) : ''}</li>`;
   }).join('');
   S.lastActiveKey = null;
   renderLiveCue();
@@ -293,6 +312,7 @@ function renderFollow() {
   const panel = $('followPanel');
 
   if (S.spot < 0) {
+    S.followSig = '';
     panel.innerHTML = `<div class="overview">${Array.from({ length: SPOTS }, (_, i) => {
       const s = spotInfo(i);
       const st = (l.spots && l.spots[i]) || { step: 0, on: false };
@@ -310,40 +330,117 @@ function renderFollow() {
     return;
   }
 
+  if (S.followSig !== `${S.spot}|${activeKey}|${pendingKey}`) buildFollowList(activeKey, pendingKey);
+  updateFollowLive();
+}
+
+// All cues where this spot has steps, plus the active and the standby cue, in cue-list order.
+function followItems(spot, activeKey, pendingKey) {
+  const items = S.cues
+    .filter((c) => c.key === activeKey || c.key === pendingKey || stepsFor(c.key, spot).length)
+    .map((c) => ({ key: c.key, number: c.number, label: c.label }));
+  const l = S.live || {};
+  if (activeKey && !items.some((it) => it.key === activeKey)) items.unshift({ key: activeKey, ...cueTitle(activeKey, l.active.number) });
+  const known = new Set(S.cues.map((c) => c.key));
+  const orphans = Object.keys(S.notes.cues || {})
+    .filter((k) => !known.has(k) && k !== activeKey && stepsFor(k, spot).length)
+    .map((k) => ({ key: k, ...cueTitle(k), orphan: true }));
+  return { items, orphans };
+}
+
+function buildFollowList(activeKey, pendingKey) {
   const spot = S.spot;
   const s = spotInfo(spot);
-  const st = (l.spots && l.spots[spot]) || { step: 0, on: false };
-  const steps = stepsFor(activeKey, spot);
-  const now = activeKey ? cueTitle(activeKey, l.active.number) : null;
-  const nextSteps = stepsFor(pendingKey, spot);
-  const next = pendingKey ? cueTitle(pendingKey, l.pending.number) : null;
-
+  const scrollFor = `${spot}|${activeKey}`;
+  S.followSig = `${spot}|${activeKey}|${pendingKey}`;
+  const { items, orphans } = followItems(spot, activeKey, pendingKey);
+  const card = (it) => {
+    const steps = stepsFor(it.key, spot);
+    return `<div class="fcue" data-key="${esc(it.key)}">
+      <div class="fcue-head"><span class="mono num">Cue ${esc(it.number)}</span><span class="label">${esc(it.label)}</span><span class="tag"></span></div>
+      <div class="progress"><div></div></div>
+      ${steps.length ? stepsHtml(steps) : `<p class="muted none">No action for ${esc(s.name)} in this cue.</p>`}
+    </div>`;
+  };
+  const panel = $('followPanel');
   panel.innerHTML = `
-    <div class="spot-head">
+    <div class="spot-head" id="followHead">
       <span class="spot-chip" style="background:${esc(s.color)}"></span>
       <span class="spot-name">${esc(s.name)}</span>${s.op ? `<span class="muted">${esc(s.op)}</span>` : ''}
-      <span class="onoff ${st.on ? 'on' : 'off'}">${st.on ? 'ON' : 'OFF'}</span>
+      <span class="onoff" id="followOnOff"></span>
     </div>
-    <div class="cue-card">
-      <h2>Now</h2>
-      ${now ? `<div class="cue-title"><span class="mono">Cue ${esc(now.number)}</span><span>${esc(now.label)}</span></div>
-        <div class="progress"><div style="width:${Math.round((l.active.progress || 0) * 100)}%"></div></div>`
-      : '<div class="cue-title muted">No active cue</div>'}
-      ${steps.length ? stepsHtml(steps, st.step) : `<p class="muted">No action for ${esc(s.name)} in this cue – spot stays ${st.on ? 'ON' : 'OFF'}.</p>`}
+    <div class="flist">
+      ${items.map(card).join('') || `<div class="empty">No steps for ${esc(s.name)} yet – write them in Edit.</div>`}
+      ${orphans.length ? `<h3 class="muted flist-sub">Not in this cue list</h3>${orphans.map(card).join('')}` : ''}
     </div>
-    ${steps.length > 1 ? `<div class="follow-actions">
-      <button class="btn small" id="prevStep" ${st.step === 0 ? 'disabled' : ''}>◀ Back</button>
-      <button class="btn primary next" id="nextStep" ${st.step >= steps.length - 1 ? 'disabled' : ''}>Next step ▶</button>
-    </div>` : ''}
-    <div class="cue-card standby">
-      <h2>Standby</h2>
-      ${next ? `<div class="cue-title"><span class="mono">Cue ${esc(next.number)}</span><span>${esc(next.label)}</span></div>
-        ${nextSteps.length ? stepsHtml(nextSteps, undefined, true) : `<p class="muted">No action in the next cue.</p>`}`
-      : '<div class="cue-title muted">No next cue</div>'}
+    <div class="follow-bar">
+      <button class="btn small hidden" id="followJump">Active cue</button>
+      <div class="follow-actions">
+        <button class="btn small" id="prevStep">◀ Back</button>
+        <button class="btn primary next" id="nextStep">Next step ▶</button>
+      </div>
     </div>`;
-  const nb = $('nextStep'), pb = $('prevStep');
-  if (nb) nb.onclick = () => stepCmd('next');
-  if (pb) pb.onclick = () => stepCmd('prev');
+  $('followHead').style.top = `${document.querySelector('.topbar').offsetHeight}px`;
+  $('nextStep').onclick = () => stepCmd('next');
+  $('prevStep').onclick = () => stepCmd('prev');
+  $('followJump').onclick = () => scrollFollowActive(true);
+  updateFollowLive();
+  if (S.followScrolled !== scrollFor) {
+    S.followScrolled = scrollFor;
+    scrollFollowActive(false);
+  }
+}
+
+function updateFollowLive() {
+  const l = S.live || {};
+  const activeKey = l.active && l.active.key;
+  const pendingKey = l.pending && l.pending.key;
+  const st = (l.spots && l.spots[S.spot]) || { step: 0, on: false };
+  const oo = $('followOnOff');
+  if (!oo) return;
+  oo.className = `onoff ${st.on ? 'on' : 'off'}`;
+  oo.textContent = st.on ? 'ON' : 'OFF';
+  for (const card of $('followPanel').querySelectorAll('.fcue')) {
+    const active = card.dataset.key === activeKey;
+    const pending = !active && card.dataset.key === pendingKey;
+    card.classList.toggle('active', active);
+    card.classList.toggle('pending', pending);
+    card.querySelector('.tag').textContent = active ? 'Now' : pending ? 'Standby' : '';
+    card.querySelector('.progress div').style.width = active ? `${Math.round((l.active.progress || 0) * 100)}%` : '0%';
+    card.querySelectorAll('.step').forEach((li, i) => {
+      li.classList.toggle('done', active && i < st.step);
+      li.classList.toggle('current', active && i === st.step);
+    });
+    const none = card.querySelector('.none');
+    if (none) none.textContent = `No action for ${spotInfo(S.spot).name} in this cue${active ? ` – spot stays ${st.on ? 'ON' : 'OFF'}` : ''}.`;
+  }
+  const steps = stepsFor(activeKey, S.spot);
+  $('prevStep').disabled = st.step === 0;
+  $('nextStep').disabled = st.step >= steps.length - 1;
+  document.querySelector('.follow-bar .follow-actions').classList.toggle('hidden', steps.length < 2);
+  updateFollowJump();
+}
+
+// Puts the active cue a little below the sticky spot header.
+function scrollFollowActive(smooth) {
+  const card = $('followPanel').querySelector('.fcue.active');
+  if (!card) return;
+  const head = $('followHead').getBoundingClientRect().bottom;
+  const top = window.scrollY + card.getBoundingClientRect().top - head - 12;
+  window.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
+}
+
+function updateFollowJump() {
+  const jump = $('followJump');
+  if (!jump || S.view !== 'follow') return;
+  const card = $('followPanel').querySelector('.fcue.active');
+  let off = false;
+  if (card) {
+    const r = card.getBoundingClientRect();
+    const bar = document.querySelector('.follow-bar').getBoundingClientRect().top;
+    off = r.bottom < $('followHead').getBoundingClientRect().bottom || r.top > bar;
+  }
+  jump.classList.toggle('hidden', !off);
 }
 
 function stepCmd(dir) {
@@ -401,7 +498,24 @@ function renderEdit() {
     ${S.cues.map((c) => cueButton(c.key, c.number, c.label)).join('') || '<div class="empty">No cues loaded yet.</div>'}
     ${orphans.length ? `<div class="pane-head" style="top:0"><span class="muted">Notes for cues not in this list</span></div>
       ${orphans.map((k) => cueButton(k, S.notes.cues[k].number || '?', S.notes.cues[k].label)).join('')}` : ''}`;
-  $('editCues').querySelectorAll('button.cue').forEach((b) => { b.onclick = () => selectEdit(b.dataset.key, S.edit.spot); });
+  $('editCues').querySelectorAll('button.cue').forEach((b) => {
+    b.onclick = () => selectEdit(b.dataset.key, S.edit.spot);
+    // Drop target for steps dragged from the right side.
+    b.addEventListener('dragover', (e) => {
+      if (S.edit.dragging === null || b.dataset.key === S.edit.key) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      b.classList.add('drop-ok');
+    });
+    b.addEventListener('dragleave', () => b.classList.remove('drop-ok'));
+    b.addEventListener('drop', (e) => {
+      e.preventDefault();
+      b.classList.remove('drop-ok');
+      const what = S.edit.dragging;
+      S.edit.dragging = null;
+      if (what !== null) moveSteps(what, b.dataset.key).catch((err) => toast(err.message, true));
+    });
+  });
   const ga = $('editGoActive');
   if (ga) ga.onclick = () => selectEdit(activeKey, S.edit.spot);
   renderEditMain();
@@ -418,7 +532,8 @@ function renderEditMain() {
   const t = cueTitle(key);
   const tabs = Array.from({ length: SPOTS }, (_, i) => {
     const n = i === S.edit.spot ? S.edit.draft.length : stepsFor(key, i).length;
-    return `<button role="tab" aria-selected="${i === S.edit.spot}" data-spot="${i}">
+    const drag = i === S.edit.spot && n ? ' draggable="true" title="Drag onto a cue on the left to move all these steps"' : '';
+    return `<button role="tab" aria-selected="${i === S.edit.spot}" data-spot="${i}"${drag}>
       <span class="spot-chip" style="background:${esc(spotInfo(i).color)}"></span>${esc(spotInfo(i).name)}
       ${n ? `<span class="count">${n}</span>` : ''}</button>`;
   }).join('');
@@ -432,6 +547,8 @@ function renderEditMain() {
       <div class="field"><label for="n${i}">Intensity</label><input type="text" id="n${i}" data-f="intensity" value="${esc(s.intensity)}" maxlength="200"></div>
       <div class="field text"><label for="x${i}">Note</label><input type="text" id="x${i}" data-f="text" value="${esc(s.text)}" maxlength="200"></div>
       <div class="tools">
+        <span class="icon-btn drag-handle" draggable="true" title="Drag onto a cue on the left to move this step" aria-hidden="true">⠿</span>
+        <button class="icon-btn" data-op="move" aria-label="Move step to another cue" title="Move to another cue">⇢</button>
         <button class="icon-btn" data-op="up" aria-label="Move step up" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button class="icon-btn" data-op="down" aria-label="Move step down" ${i === S.edit.draft.length - 1 ? 'disabled' : ''}>↓</button>
         <button class="icon-btn" data-op="del" aria-label="Delete step">✕</button>
@@ -445,9 +562,11 @@ function renderEditMain() {
     <div class="edit-bar">
       ${ACTIONS.map(([v, l]) => `<button class="btn small" data-add="${v}">+ ${l}</button>`).join('')}
     </div>
+    ${S.edit.moving !== null ? movePickerHtml() : ''}
     <div class="edit-bar">
       <button class="btn primary" id="saveSteps" ${S.edit.dirty ? '' : 'disabled'}>Save</button>
       <button class="btn" id="revertSteps" ${S.edit.dirty ? '' : 'disabled'}>Revert</button>
+      <button class="btn" id="moveAll" ${S.edit.draft.length ? '' : 'disabled'}>Move all to…</button>
       ${S.edit.dirty ? '<span class="unsaved">Unsaved changes – saved automatically when you switch cue or spot</span>' : ''}
     </div>`;
 
@@ -472,6 +591,7 @@ function renderEditMain() {
     row.querySelectorAll('[data-op]').forEach((b) => {
       b.onclick = () => {
         const d = S.edit.draft;
+        if (b.dataset.op === 'move') { S.edit.moving = i; renderEditMain(); return; }
         if (b.dataset.op === 'del') d.splice(i, 1);
         if (b.dataset.op === 'up') [d[i - 1], d[i]] = [d[i], d[i - 1]];
         if (b.dataset.op === 'down') [d[i + 1], d[i]] = [d[i], d[i + 1]];
@@ -479,8 +599,51 @@ function renderEditMain() {
       };
     });
   });
+  main.querySelectorAll('.drag-handle').forEach((h) => {
+    const i = Number(h.closest('.step-edit').dataset.i);
+    h.addEventListener('dragstart', (e) => startDrag(e, i, h.closest('.step-edit')));
+    h.addEventListener('dragend', endDrag);
+  });
+  const tab = main.querySelector('.spot-tabs button[draggable]');
+  if (tab) {
+    tab.addEventListener('dragstart', (e) => startDrag(e, 'all', tab));
+    tab.addEventListener('dragend', endDrag);
+  }
+  $('moveAll').onclick = () => { S.edit.moving = 'all'; renderEditMain(); };
+  if (S.edit.moving !== null) {
+    $('moveGo').onclick = () => moveSteps(S.edit.moving, $('moveTo').value).catch((e) => toast(e.message, true));
+    $('moveCancel').onclick = () => { S.edit.moving = null; renderEditMain(); };
+  }
   $('saveSteps').onclick = () => saveDraft().catch((e) => toast(e.message, true));
   $('revertSteps').onclick = () => { S.edit.draft = null; S.edit.dirty = false; renderEditMain(); };
+}
+
+function startDrag(e, what, el) {
+  S.edit.dragging = what;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', String(what));  // Firefox only drags with data set
+  if (el.classList.contains('step-edit')) e.dataTransfer.setDragImage(el, 20, 20);
+  el.classList.add('dragging');
+}
+function endDrag() {
+  S.edit.dragging = null;
+  document.querySelectorAll('.dragging, .drop-ok').forEach((el) => el.classList.remove('dragging', 'drop-ok'));
+}
+
+// "Move to…" picker: the same move as drag & drop, for touch screens.
+function movePickerHtml() {
+  const what = S.edit.moving;
+  const step = what === 'all' ? null : S.edit.draft[what];
+  const known = new Set(S.cues.map((c) => c.key));
+  const opts = S.cues.filter((c) => c.key !== S.edit.key).map((c) => [c.key, c.number, c.label])
+    .concat(Object.keys(S.notes.cues || {}).filter((k) => !known.has(k) && k !== S.edit.key)
+      .map((k) => [k, cueTitle(k).number, `${cueTitle(k).label} (not in list)`]));
+  return `<div class="move-bar">
+    <span>${step ? `Move <b>${esc(actionLabel(step.action))} ${esc(stepMain(step))}</b> to` : `Move all ${S.edit.draft.length} steps of ${esc(spotInfo(S.edit.spot).name)} to`}</span>
+    <select id="moveTo" aria-label="Target cue">${opts.map(([k, n, l]) => `<option value="${esc(k)}">${esc(n)}${l ? ' – ' + esc(l) : ''}</option>`).join('')}</select>
+    <button class="btn small primary" id="moveGo" ${opts.length ? '' : 'disabled'}>Move</button>
+    <button class="btn small" id="moveCancel">Cancel</button>
+  </div>`;
 }
 
 function markDirty(rerender) {
@@ -494,24 +657,50 @@ function markDirty(rerender) {
   }
 }
 
-async function saveDraft() {
-  if (!S.edit.dirty || !S.edit.key) return;
-  const key = S.edit.key;
+// Replaces one spot's steps in one cue on the bridge.
+async function putSteps(key, spot, steps) {
   const c = cueByKey(key);
   const n = S.notes.cues[key];
   const body = {
     list: c ? S.list : (n && n.list) || S.list,
     number: c ? c.number : (n && n.number) || '',
     label: c ? c.label : (n && n.label) || '',
-    steps: S.edit.draft.map((s) => Object.fromEntries(Object.entries(s).filter(([, v]) => v !== '' && v !== undefined))),
+    steps: steps.map((s) => Object.fromEntries(Object.entries(s).filter(([, v]) => v !== '' && v !== undefined))),
   };
-  await api('PUT', `/api/notes/cue?key=${encodeURIComponent(key)}&spot=${S.edit.spot + 1}`, body);
+  await api('PUT', `/api/notes/cue?key=${encodeURIComponent(key)}&spot=${spot + 1}`, body);
   // Update locally so the UI is right before the notes event arrives.
   S.notes.cues[key] = S.notes.cues[key] || { list: body.list, number: body.number, label: body.label, steps: {} };
   S.notes.cues[key].steps = S.notes.cues[key].steps || {};
-  S.notes.cues[key].steps[String(S.edit.spot + 1)] = body.steps;
+  S.notes.cues[key].steps[String(spot + 1)] = body.steps;
+}
+
+async function saveDraft() {
+  if (!S.edit.dirty || !S.edit.key) return;
+  await putSteps(S.edit.key, S.edit.spot, S.edit.draft);
   S.edit.dirty = false;
   toast('Saved');
+  renderEdit();
+}
+
+// Moves one step (index) or all steps ('all') of the current spot to the end of another cue's steps.
+// The target is written first: if the second write fails, the step is doubled, never lost.
+async function moveSteps(what, toKey) {
+  const fromKey = S.edit.key, spot = S.edit.spot;
+  if (!toKey || toKey === fromKey) return;
+  if (S.edit.dirty) await saveDraft();
+  const rest = stepsFor(fromKey, spot).slice();
+  const moved = what === 'all' ? rest.splice(0) : rest.splice(what, 1);
+  if (!moved.length) return;
+  const to = cueTitle(toKey).number;
+  await putSteps(toKey, spot, stepsFor(toKey, spot).concat(moved));
+  S.edit.moving = null;
+  S.edit.draft = null;
+  try {
+    await putSteps(fromKey, spot, rest);
+    toast(`Moved ${moved.length === 1 ? '1 step' : `${moved.length} steps`} to cue ${to}`);
+  } catch (e) {
+    toast(`Copied to cue ${to}, but not removed here: ${e.message}`, true);
+  }
   renderEdit();
 }
 
@@ -523,6 +712,7 @@ async function selectEdit(key, spot) {
   S.edit.spot = spot;
   S.edit.draft = null;
   S.edit.dirty = false;
+  S.edit.moving = null;
   renderEdit();
 }
 
@@ -687,7 +877,7 @@ function setView(view, push = true) {
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
   if (push) history.replaceState(null, '', view === 'follow' ? `#follow/${S.spot < 0 ? 'all' : S.spot + 1}` : '#' + view);
   if (view === 'show') { S.lastActiveKey = null; renderLiveCue(); }
-  if (view === 'follow') renderFollow();
+  if (view === 'follow') { S.followSig = S.followScrolled = ''; renderFollow(); }
   if (view === 'edit') renderEdit();
   if (view === 'setup') renderSetup();
 }
@@ -708,8 +898,10 @@ $('spotSelect').onchange = (e) => {
   setView('follow');
 };
 $('wakeBtn').onclick = toggleWake;
+$('fsToggle').onclick = () => { S.showSteps = !S.showSteps; prefs.set('showSteps', S.showSteps); renderCueList(); };
 $('followBtn').onclick = () => { S.follow = true; S.lastActiveKey = null; renderLiveCue(); };
 ['wheel', 'touchmove'].forEach((ev) => window.addEventListener(ev, pauseFollow, { passive: true }));
+window.addEventListener('scroll', updateFollowJump, { passive: true });
 document.addEventListener('keydown', (e) => {
   if (S.view !== 'follow' || S.spot < 0 || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
   if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); stepCmd('next'); }

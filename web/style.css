@@ -107,6 +107,16 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--go); 
 .cue.active .label { font-weight: 600; }
 .cue.pending { box-shadow: inset 0 0 0 2px var(--next); border-radius: 6px; }
 .cue .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--go); }
+.cue:has(.cue-steps) { flex-wrap: wrap; }
+.cue-steps { flex-basis: 100%; padding-left: 78px; display: flex; flex-direction: column; gap: 4px; padding-bottom: 4px; }
+.cs-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.cs-row .spot-chip { width: 10px; height: 10px; }
+.cs-row .who { color: var(--muted); font-weight: 600; min-width: 70px; }
+.cs-step { display: inline-flex; align-items: center; gap: 5px; }
+.cs-step .act { font: 700 11px var(--mono); padding: 1px 5px; border-radius: 4px; }
+.row-end { display: flex; align-items: center; gap: 10px; }
+.btn.toggle.on { background: var(--ref); color: #cffafe; }
+@media (max-width: 640px) { .cue-steps { padding-left: 0; } }
 .follow-btn { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; }
 .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
 
@@ -150,7 +160,31 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--go); 
 .step.done { opacity: 0.4; }
 .step.current { outline: 3px solid var(--go); background: #14261b; }
 .step.current .what .main { font-size: 26px; }
-.follow-actions { display: flex; gap: 12px; }
+.follow-actions { display: flex; gap: 12px; flex: 1; }
+#followHead { position: sticky; z-index: 6; background: var(--bg); padding: 8px 0; }
+.flist { display: flex; flex-direction: column; gap: 12px; padding-bottom: 120px; }
+.flist-sub { margin: 12px 0 0; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; }
+.fcue { background: var(--panel); border-radius: 14px; padding: 12px 14px; border: 1px solid var(--line); }
+.fcue-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; font-size: 18px; font-weight: 700; }
+.fcue-head .num { color: var(--muted); }
+.fcue-head .tag { margin-left: auto; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; }
+.fcue .progress { display: none; }
+.fcue .none { margin: 8px 0 0; }
+.fcue:not(.active) .steps { margin-top: 8px; }
+.fcue:not(.active) .step { padding: 8px 12px; }
+.fcue:not(.active) .step .what .main { font-size: 17px; }
+.fcue.active { border: 2px solid var(--go); background: #0f1a13; }
+.fcue.active .fcue-head { font-size: 24px; }
+.fcue.active .fcue-head .num, .fcue.active .tag { color: var(--go); }
+.fcue.active .progress { display: block; }
+.fcue.pending { border: 2px solid var(--next); }
+.fcue.pending .fcue-head .num, .fcue.pending .tag { color: var(--next); }
+.follow-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; display: flex; gap: 12px; align-items: center;
+  max-width: 900px; margin: 0 auto; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--bg) 30%);
+}
+.follow-bar:has(#followJump.hidden):has(.follow-actions.hidden) { display: none; }
 .follow-actions .next { flex: 1; min-height: 72px; font-size: 22px; border-radius: 16px; }
 .overview { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .ov { background: var(--panel); border-radius: 14px; padding: 14px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
@@ -172,10 +206,17 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--go); 
 .spot-tabs button[aria-selected="true"] { border-color: var(--text); background: var(--card-2); }
 .spot-tabs .count { font: 700 11px var(--mono); background: var(--bg); padding: 1px 6px; border-radius: 8px; }
 .step-edit { display: grid; grid-template-columns: 120px repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px; background: var(--card); border-radius: 12px; }
-.step-edit .text { grid-column: 1 / -2; }
+.step-edit .text { grid-column: 1 / -3; }
+.step-edit .tools { grid-column: -3 / -1; }
 .step-edit .tools { display: flex; gap: 6px; justify-content: flex-end; align-items: end; }
 .icon-btn { width: 44px; height: 44px; border-radius: 10px; border: 0; background: var(--card-2); display: inline-flex; align-items: center; justify-content: center; }
 .edit-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.drag-handle { cursor: grab; color: var(--muted); font-size: 20px; user-select: none; }
+.step-edit.dragging, .spot-tabs button.dragging { opacity: 0.5; }
+.spot-tabs button[draggable] { cursor: grab; }
+.edit-cues button.cue.drop-ok { background: var(--ref); box-shadow: inset 0 0 0 2px #67e8f9; }
+.move-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px; border-radius: 12px; background: #10262e; border: 1px solid var(--ref); }
+.move-bar select { flex: 1 1 200px; min-width: 0; }
 .unsaved { color: var(--next); font-size: 14px; }
 @media (max-width: 640px) {
   .step-edit { grid-template-columns: 1fr 1fr; }
