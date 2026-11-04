@@ -80,7 +80,10 @@ Setup: Eos OSC enabled, TCP format 1.1 (port 3037); sACN output on.
 - [ ] Try drag & drop on the real devices (iPad Safari, Android Chrome); phones use "Move…"
 - [ ] Fix parsing based on real OSC logs (cue args, patch args)
 - [ ] Copy steps from another cue / spot; templates ("IN on X")
-- [ ] Print / PDF cue sheet per follow spot
+- [x] Print / PDF cue sheets: one spot, every spot one page each, or all spots on one sheet (Setup and Follow) (v0.4)
+- [x] Files: notes as CSV, settings file (console, channels, spots) to set up a spare bridge, load a notes file
+  with merge of chosen spots (cues matched by UID, then number) or full replace (v0.4)
+- [ ] Try print / PDF and save / load files on iPad Safari and Android Chrome (USB stick via Files app)
 - [ ] Timed steps (e.g. +12 s after GO) as an option
 - [ ] Optional PIN for Edit/Setup
 - [ ] Firmware update over the network (no USB)
@@ -104,3 +107,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.2.2 | 2026-11-04 | First Nomad test: full cue list loads (cue index read from argument 0, not the reply address) |
 | v0.2.3 | 2026-11-04 | Active cue kept when Eos sends the bare progress message; `/api/debug/osc` log of Eos messages |
 | v0.3 | 2026-11-04 | Follow steps in Show (toggle), Follow lists all the spot's cues, move steps between cues in Edit (its firmware still reports 0.2.3; `latest` reports 0.3.0) |
+| v0.4 | 2026-11-04 | Files & print: print / PDF cue sheets per spot, CSV export, settings file, load notes with merge per spot |

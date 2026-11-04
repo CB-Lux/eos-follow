@@ -30,6 +30,7 @@ const S = {
   followSig: '',                      // Follow view: spot|active|pending the list was built for
   followScrolled: '',                 // spot|active it last scrolled to (manual scrolling stays until the next GO)
   setupDirty: false,
+  printMode: null,                    // set by the #print/... deep link
 };
 
 // ---- Helpers ---------------------------------------------------------------
@@ -109,6 +110,7 @@ async function loadCues() {
   renderCueList();
   renderFollow();
   renderEdit();
+  renderPrintLink();
 }
 
 async function loadNotes() {
@@ -119,6 +121,7 @@ async function loadNotes() {
   renderCueList();
   renderFollow();
   renderEdit();
+  renderPrintLink();
 }
 
 async function loadConfig() {
@@ -776,12 +779,28 @@ function renderSetup() {
       <div class="edit-bar"><button class="btn primary" id="saveSpots">Save follow spots</button></div>
     </div>
     <div class="section">
-      <h2>Backup</h2>
-      <p>Notes are stored on the bridge's SD card, one file per Eos show. Download a copy before each show.</p>
+      <h2>Files &amp; print</h2>
+      <p>Notes are stored on the bridge's SD card, one file per Eos show. Save a copy before each show.
+        On a phone or tablet, pick the USB stick in the save / open dialog (Files app).</p>
+      <h3>Notes</h3>
       <div class="edit-bar">
         <a class="btn" href="/api/backup" download>Download notes</a>
-        <label class="btn" for="restoreFile">Restore from file…</label>
-        <input type="file" id="restoreFile" accept="application/json,.json" class="hidden">
+        <button class="btn" id="csvBtn" type="button">Download CSV</button>
+        <label class="btn" for="notesFile">Load notes file…</label>
+        <input type="file" id="notesFile" accept="application/json,.json" class="hidden">
+      </div>
+      <h3>Settings</h3>
+      <p>Console, channels and follow spots – to set up a spare bridge from the same file.</p>
+      <div class="edit-bar">
+        <button class="btn" id="settingsBtn" type="button">Download settings</button>
+        <label class="btn" for="settingsFile">Load settings file…</label>
+        <input type="file" id="settingsFile" accept="application/json,.json" class="hidden">
+      </div>
+      <h3>Print / PDF</h3>
+      <p>Cue sheets with the steps. Choose "Save as PDF" in the print dialog to keep a file.</p>
+      <div class="edit-bar">
+        <select id="printWhat" aria-label="What to print" style="flex:1 1 220px">${printOptionsHtml()}</select>
+        <button class="btn" id="printBtn" type="button">Print / PDF</button>
       </div>
     </div>
     <div class="section">
@@ -789,7 +808,7 @@ function renderSetup() {
       <dl class="kv" id="statusList"><dt>Loading</dt><dd>…</dd></dl>
     </div>`;
 
-  $('setup').querySelectorAll('input').forEach((i) => i.addEventListener('input', () => { S.setupDirty = true; }));
+  $('setup').querySelectorAll('input:not([type="file"])').forEach((i) => i.addEventListener('input', () => { S.setupDirty = true; }));
   $('addChansBtn').onclick = () => {
     const cfg = readSetup();
     const have = new Set(cfg.channels.map((x) => x.channel));
@@ -825,12 +844,12 @@ function renderSetup() {
     }));
     try { await api('PUT', '/api/spots', spots); toast('Follow spots saved'); } catch (e) { toast(e.message, true); }
   };
-  $('restoreFile').onchange = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (!confirm('Replace ALL notes of the current show with this file?')) return;
-    try { await api('PUT', '/api/backup', await file.text()); toast('Notes restored'); } catch (err) { toast(err.message, true); }
-  };
+  $('csvBtn').onclick = () => exportCsv().catch((e) => toast(e.message, true));
+  $('settingsBtn').onclick = () => exportSettings().catch((e) => toast(e.message, true));
+  $('notesFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importNotes(f); };
+  $('settingsFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importSettings(f); };
+  $('printWhat').value = prefs.get('printWhat', 'all');
+  $('printBtn').onclick = () => { prefs.set('printWhat', $('printWhat').value); printSheet(parsePrintMode($('printWhat').value)); };
   refreshStatus();
 }
 
@@ -868,6 +887,246 @@ async function refreshStatus() {
   } catch { /* bridge offline: status bar shows it */ }
 }
 
+// ---- Files & print ---------------------------------------------------------
+// All in the browser, no bridge API of its own: downloads and the file picker use the device's save /
+// open dialogs (a USB stick can be picked there), printing uses the browser's print / "Save as PDF".
+
+function downloadFile(name, mime, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function fileStamp(kind) {
+  const show = String((S.live && S.live.show) || '').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '') || 'show';
+  return `eos-follow-${kind}-${show}-${today()}`;
+}
+function bookSpot(book, i) {
+  const s = (book.spots || [])[i];
+  return { name: (s && s.name) || `Follow ${i + 1}`, op: (s && s.op) || '', color: (s && s.color) || '#94a3b8' };
+}
+function bookSteps(book, key, spot) {
+  const e = book.cues && book.cues[key];
+  return (e && e.steps && e.steps[String(spot + 1)]) || [];
+}
+function cueNumValue(n) { const v = parseFloat(n); return Number.isFinite(v) ? v : Infinity; }
+// Cue keys of a notes book: first in cue-list order, then the ones not in the current cue list.
+function orderedNoteKeys(book = S.notes) {
+  const cues = book.cues || {};
+  const known = new Set(S.cues.map((c) => c.key));
+  const rest = Object.keys(cues).filter((k) => !known.has(k)).sort((a, b) =>
+    (Number(cues[a].list) || 0) - (Number(cues[b].list) || 0) || cueNumValue(cues[a].number) - cueNumValue(cues[b].number));
+  return S.cues.map((c) => c.key).filter((k) => cues[k]).concat(rest);
+}
+function noteCueInfo(book, key) {
+  const c = cueByKey(key);
+  const e = (book.cues && book.cues[key]) || {};
+  return { list: c ? S.list : e.list, number: c ? c.number : e.number || '?', label: c ? c.label : e.label || '', inList: !!c };
+}
+
+// CSV: one row per step, opens in Excel / Numbers (BOM for accents, CRLF lines).
+function csvCell(v) { v = String(v ?? ''); return /[",;\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }
+async function exportCsv() {
+  const book = await api('GET', '/api/notes');
+  const rows = [['list', 'cue', 'label', 'spot', 'spot name', 'step', 'action', 'target', 'size', 'color', 'intensity', 'text']];
+  for (const key of orderedNoteKeys(book)) {
+    const c = noteCueInfo(book, key);
+    for (let sp = 0; sp < SPOTS; sp++) {
+      bookSteps(book, key, sp).forEach((s, i) => rows.push([c.list, c.number, c.label, sp + 1, bookSpot(book, sp).name, i + 1,
+        actionLabel(s.action), s.target, s.size, s.color, s.intensity, s.text]));
+    }
+  }
+  downloadFile(`${fileStamp('notes')}.csv`, 'text/csv;charset=utf-8', '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n');
+}
+
+// Settings file: console + channels + follow spots. Network settings only applied when asked.
+const NET_KEYS = ['dhcp', 'ip', 'mask', 'gateway'];
+async function exportSettings() {
+  const [config, book] = await Promise.all([api('GET', '/api/config'), api('GET', '/api/notes')]);
+  const spots = Array.from({ length: SPOTS }, (_, i) => bookSpot(book, i));
+  downloadFile(`${fileStamp('settings')}.json`, 'application/json',
+    JSON.stringify({ format: 'eos-follow-settings', version: 1, config, spots }, null, 2));
+}
+
+async function readJsonFile(file) {
+  try { return JSON.parse(await file.text()); } catch { return null; }
+}
+
+// Modal with Cancel / OK. onOk(dialog) may throw: the error is shown in the dialog, which stays open.
+function showDialog(title, html, okLabel, onOk) {
+  const d = $('fileDialog');
+  d.innerHTML = `<form method="dialog" class="dlg">
+    <h2 id="dlgTitle">${esc(title)}</h2>${html}
+    <p class="dlg-error hidden" role="alert"></p>
+    <div class="edit-bar dlg-buttons"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="ok">${esc(okLabel)}</button></div>
+  </form>`;
+  const form = d.querySelector('form');
+  form.onsubmit = async (e) => {
+    const btn = e.submitter;
+    if (!btn || btn.value !== 'ok') return;
+    e.preventDefault();
+    btn.disabled = true;
+    try {
+      await onOk(d);
+      d.close();
+    } catch (err) {
+      const p = d.querySelector('.dlg-error');
+      p.textContent = err.message;
+      p.classList.remove('hidden');
+      btn.disabled = false;
+    }
+  };
+  d.showModal();
+}
+
+async function importSettings(file) {
+  const j = await readJsonFile(file);
+  if (!j || j.format !== 'eos-follow-settings' || !j.config) { toast(`${file.name} is not an Eos Follow settings file`, true); return; }
+  const c = j.config;
+  const spots = Array.isArray(j.spots) ? j.spots.slice(0, SPOTS) : null;
+  showDialog('Load settings', `
+    <p><b>${esc(file.name)}</b></p>
+    <dl class="kv">
+      <dt>Eos IP</dt><dd>${esc(c.eosIp) || '–'}</dd>
+      <dt>Cue list</dt><dd>${Number(c.cueList) ? esc(c.cueList) : 'follow active list'}</dd>
+      <dt>Channels</dt><dd>${(c.channels || []).length}</dd>
+      <dt>Follow spots</dt><dd>${spots ? spots.map((s) => esc(s.name)).join(', ') : '–'}</dd>
+    </dl>
+    <p>This replaces the console, channel and follow-spot settings of this bridge. Notes are not changed.</p>
+    <label class="check"><input type="checkbox" id="dlgNet"> Also apply the network settings (${c.dhcp ? 'DHCP' : 'static ' + esc(c.ip)})</label>`,
+  'Load settings', async (d) => {
+    const cur = await api('GET', '/api/config');
+    const cfg = { ...cur, ...c };
+    if (!d.querySelector('#dlgNet').checked) NET_KEYS.forEach((k) => { cfg[k] = cur[k]; });
+    const r = await api('PUT', '/api/config', cfg);
+    if (spots) await api('PUT', '/api/spots', spots);
+    S.setupDirty = false;
+    await loadNotes();
+    await loadConfig();
+    toast(r.rebootRequired ? 'Settings loaded – restart the bridge for the network change' : 'Settings loaded');
+  });
+}
+
+// Where a cue of an imported file goes: same key if this bridge knows it, else the current cue with the same
+// list/number (show re-recorded, new UIDs), else the file's key.
+function importTarget(key, entry, book) {
+  if (cueByKey(key) || (book.cues && book.cues[key])) return key;
+  const c = S.cues.find((x) => String(x.number) === String(entry.number) && (entry.list == null || Number(entry.list) === Number(S.list)));
+  return c ? c.key : key;
+}
+
+async function importNotes(file) {
+  const j = await readJsonFile(file);
+  if (!j || j.format !== 'eos-follow-notes' || !j.cues || typeof j.cues !== 'object') { toast(`${file.name} is not an Eos Follow notes file`, true); return; }
+  const keys = Object.keys(j.cues);
+  const counts = Array.from({ length: SPOTS }, (_, i) => keys.reduce((n, k) => n + bookSteps(j, k, i).length, 0));
+  const total = counts.reduce((a, b) => a + b, 0);
+  const inList = keys.filter((k) => cueByKey(importTarget(k, j.cues[k], S.notes))).length;
+  const spotRows = counts.map((n, i) => `
+    <label class="check"><input type="checkbox" data-spot="${i}" ${n ? 'checked' : ''}>
+      <span class="spot-chip" style="background:${esc(bookSpot(j, i).color)}"></span>${i + 1} · ${esc(bookSpot(j, i).name)}
+      <span class="muted">${n} step${n === 1 ? '' : 's'}</span></label>`).join('');
+  showDialog('Load notes', `
+    <p><b>${esc(file.name)}</b>: ${keys.length} cues, ${total} steps. ${inList} of these cues are in the current cue list.</p>
+    <label class="check"><input type="radio" name="dlgMode" value="merge" checked> Merge – take only the spots ticked below, keep the others</label>
+    <div class="dlg-spots" id="dlgSpots">${spotRows}</div>
+    <label class="check"><input type="radio" name="dlgMode" value="replace"> Replace all notes of the current show (and the spot names)</label>
+    <p>Merge: each ticked spot is replaced by its steps from the file. Cues are matched by Eos UID, then by cue number.</p>`,
+  'Load notes', async (d) => {
+    if (d.querySelector('input[name="dlgMode"]:checked').value === 'replace') {
+      await api('PUT', '/api/backup', j);
+      toast('All notes replaced');
+      return;
+    }
+    const chosen = [...d.querySelectorAll('[data-spot]:checked')].map((x) => Number(x.dataset.spot));
+    if (!chosen.length) throw new Error('Tick at least one spot');
+    const cur = await api('GET', '/api/notes');
+    const cues = {};
+    for (const [k, e] of Object.entries(cur.cues || {})) {
+      const steps = { ...(e.steps || {}) };
+      chosen.forEach((sp) => delete steps[sp + 1]);
+      cues[k] = { ...e, steps };
+    }
+    for (const k of keys) {
+      const src = j.cues[k];
+      const t = importTarget(k, src, cur);
+      if (!cues[t]) cues[t] = { list: src.list, number: src.number, label: src.label, steps: {} };
+      chosen.forEach((sp) => { const s = bookSteps(j, k, sp); if (s.length) cues[t].steps[sp + 1] = s; });
+    }
+    for (const k of Object.keys(cues)) if (!Object.values(cues[k].steps).some((s) => s && s.length)) delete cues[k];
+    await api('PUT', '/api/backup', { ...cur, cues });
+    toast(`Merged ${chosen.map((sp) => bookSpot(cur, sp).name).join(', ')}`);
+  });
+  // Spot ticks only apply to merge.
+  const modes = $('fileDialog').querySelectorAll('input[name="dlgMode"]');
+  const syncSpots = () => {
+    const merge = $('fileDialog').querySelector('input[name="dlgMode"]:checked').value === 'merge';
+    $('dlgSpots').querySelectorAll('input').forEach((x) => { x.disabled = !merge; });
+  };
+  modes.forEach((r) => { r.onchange = syncSpots; });
+}
+
+// Print: mode = spot index 0..9, 'each' (one page per spot with steps) or 'all' (every spot on one sheet).
+function parsePrintMode(v) { return v === 'all' || v === 'each' ? v : Number(v); }
+function printOptionsHtml() {
+  return `<option value="all">All spots on one sheet</option><option value="each">Every spot – one page each</option>`
+    + Array.from({ length: SPOTS }, (_, i) => `<option value="${i}">${esc(spotInfo(i).name)}${spotInfo(i).op ? ' – ' + esc(spotInfo(i).op) : ''}</option>`).join('');
+}
+function printStepsHtml(steps) {
+  return `<ol class="ps-steps">${steps.map((s) => `<li><span class="ps-act ${esc(s.action)}">${actionLabel(s.action)}</span>
+    <span class="ps-main">${esc(stepMain(s))}</span>${stepMeta(s) ? ` <span class="ps-meta">${esc(stepMeta(s))}</span>` : ''}</li>`).join('')}</ol>`;
+}
+function printHeadHtml(title, sub) {
+  const show = (S.live && S.live.show) || '';
+  return `<header class="ps-head"><div class="ps-title">${title}</div>
+    <div class="ps-sub">${sub ? sub + ' · ' : ''}${show ? 'Show ' + esc(show) + ' · ' : ''}Cue list ${esc(S.list)} · printed ${esc(new Date().toLocaleString())}</div></header>`;
+}
+function cueCellHtml(c) {
+  return `<td class="ps-cue">${esc(c.number)}</td><td class="ps-label">${esc(c.label)}${c.inList ? '' : ' <span class="ps-meta">(not in cue list)</span>'}</td>`;
+}
+function spotSheetHtml(sp) {
+  const s = spotInfo(sp);
+  const keys = orderedNoteKeys().filter((k) => stepsFor(k, sp).length);
+  const rows = keys.map((k) => `<tr>${cueCellHtml(noteCueInfo(S.notes, k))}<td>${printStepsHtml(stepsFor(k, sp))}</td></tr>`).join('');
+  return `<section class="sheet">${printHeadHtml(`<span class="ps-swatch" style="background:${esc(s.color)}"></span>${esc(s.name)}`, s.op ? 'Operator ' + esc(s.op) : '')}
+    ${rows ? `<table class="ps-table"><thead><tr><th>Cue</th><th>Label</th><th>Steps</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>No steps for this spot.</p>'}</section>`;
+}
+function allSheetHtml() {
+  const keys = orderedNoteKeys().filter((k) => spotsWithNotes(k).length);
+  const body = keys.map((k) => {
+    const sps = spotsWithNotes(k).sort((a, b) => a - b);
+    return `<tbody>${sps.map((sp, i) => `<tr class="${i ? '' : 'ps-first'}">${i ? '' : cueCellHtml(noteCueInfo(S.notes, k)).replace(/<td/g, `<td rowspan="${sps.length}"`)}
+      <td class="ps-spot"><span class="ps-swatch" style="background:${esc(spotInfo(sp).color)}"></span>${esc(spotInfo(sp).name)}</td>
+      <td>${printStepsHtml(stepsFor(k, sp))}</td></tr>`).join('')}</tbody>`;
+  }).join('');
+  return `<section class="sheet">${printHeadHtml('Follow spots – all cues', '')}
+    ${body ? `<table class="ps-table ps-all"><thead><tr><th>Cue</th><th>Label</th><th>Spot</th><th>Steps</th></tr></thead>${body}</table>` : '<p>No steps yet.</p>'}</section>`;
+}
+function printHtml(mode) {
+  if (mode === 'all') return allSheetHtml();
+  if (mode === 'each') {
+    const used = Array.from({ length: SPOTS }, (_, i) => i).filter((i) => orderedNoteKeys().some((k) => stepsFor(k, i).length));
+    return used.length ? used.map(spotSheetHtml).join('') : allSheetHtml();
+  }
+  return spotSheetHtml(Math.min(SPOTS - 1, Math.max(0, mode || 0)));
+}
+function printSheet(mode) {
+  $('print').innerHTML = printHtml(mode);
+  window.print();
+}
+// Deep link #print/<1-10|all|each>: keeps the sheet rendered (for testing with headless Chromium --print-to-pdf).
+function renderPrintLink() {
+  if (S.printMode !== null) $('print').innerHTML = printHtml(S.printMode);
+}
+
 // ---- Navigation ------------------------------------------------------------
 
 function setView(view, push = true) {
@@ -884,6 +1143,10 @@ function setView(view, push = true) {
 
 function readHash() {
   const [view, arg] = location.hash.replace('#', '').split('/');
+  if (view === 'print') {
+    S.printMode = arg === 'all' || arg === 'each' ? arg : Math.min(SPOTS, Math.max(1, Number(arg) || 1)) - 1;
+    return 'setup';
+  }
   if (view === 'follow' && arg) {
     S.spot = arg === 'all' ? -1 : Math.min(SPOTS, Math.max(1, Number(arg) || 1)) - 1;
     prefs.set('spot', S.spot);
@@ -898,6 +1161,7 @@ $('spotSelect').onchange = (e) => {
   setView('follow');
 };
 $('wakeBtn').onclick = toggleWake;
+$('followPrint').onclick = () => printSheet(S.spot < 0 ? 'all' : S.spot);
 $('fsToggle').onclick = () => { S.showSteps = !S.showSteps; prefs.set('showSteps', S.showSteps); renderCueList(); };
 $('followBtn').onclick = () => { S.follow = true; S.lastActiveKey = null; renderLiveCue(); };
 ['wheel', 'touchmove'].forEach((ev) => window.addEventListener(ev, pauseFollow, { passive: true }));

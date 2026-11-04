@@ -58,7 +58,7 @@ main { padding: 0; }
 /* ---- Buttons / inputs ----------------------------------------------------- */
 .btn {
   min-height: 44px; padding: 0 16px; border-radius: 22px; border: 0;
-  background: var(--card-2); color: var(--text); font-weight: 600;
+  background: var(--card-2); color: var(--text); font-weight: 600; text-decoration: none;
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
 }
 .btn.primary { background: var(--go); color: #06210f; }
@@ -251,3 +251,52 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--go); 
   background: var(--card-2); padding: 12px 18px; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.5);
 }
 .toast.error { background: #4a1d1d; color: #fecaca; }
+.section h3 { margin: 4px 0 0; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* ---- File dialog ---------------------------------------------------------- */
+dialog#fileDialog {
+  width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;
+  padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text);
+}
+dialog#fileDialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.dlg { display: flex; flex-direction: column; gap: 10px; padding: 18px; }
+.dlg h2 { margin: 0; font-size: 18px; }
+.dlg p { margin: 0; color: var(--muted); font-size: 14px; }
+.dlg .check { min-height: 36px; }
+.dlg-spots { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 12px; padding-left: 26px; }
+.dlg-spots .check input:disabled + .spot-chip { opacity: 0.4; }
+.dlg-error { color: var(--danger) !important; }
+.dlg-buttons { justify-content: flex-end; margin-top: 6px; }
+
+/* ---- Print / PDF (#print is filled just before printing) ------------------ */
+#print { display: none; }
+@media print {
+  @page { size: A4 portrait; margin: 14mm 12mm; }
+  html, body { height: auto; background: #fff !important; color: #000; font-size: 11pt; }
+  .topbar, main, .toast, dialog, .follow-btn { display: none !important; }
+  #print { display: block; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .sheet + .sheet { break-before: page; }
+  .ps-head { border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 8px; }
+  .ps-title { font-size: 18pt; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .ps-sub { font-size: 9pt; color: #444; margin-top: 2px; }
+  .ps-swatch { display: inline-block; width: 0.9em; height: 0.9em; border-radius: 50%; border: 1px solid #000; vertical-align: -0.1em; margin-right: 4px; }
+  .ps-title .ps-swatch { margin-right: 0; }
+  .ps-table { width: 100%; border-collapse: collapse; }
+  .ps-table th { text-align: left; font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.04em; color: #444; border-bottom: 1px solid #000; padding: 3px 6px; }
+  .ps-table td { vertical-align: top; padding: 5px 6px; border-bottom: 1px solid #bbb; }
+  .ps-table tr, .ps-table tbody { break-inside: avoid; }
+  .ps-all tbody tr:not(:last-child) td:not([rowspan]) { border-bottom: 1px dotted #ccc; }
+  .ps-cue { font: 700 12pt var(--mono); white-space: nowrap; width: 1%; }
+  .ps-label { width: 28%; }
+  .ps-spot { white-space: nowrap; width: 1%; font-weight: 600; }
+  .ps-steps { margin: 0; padding-left: 1.6em; }
+  .ps-steps li { margin: 1px 0; }
+  .ps-act { display: inline-block; min-width: 4.6em; text-align: center; font: 700 8.5pt var(--mono); padding: 0 4px; border: 1px solid #000; border-radius: 3px; }
+  .ps-act.in { background: #fde047; }
+  .ps-act.out { background: #333; color: #fff; }
+  .ps-act.change { background: #bfdbfe; }
+  .ps-act.note { background: #fff; }
+  .ps-main { font-weight: 600; }
+  .ps-meta { color: #444; font-size: 9pt; }
+}

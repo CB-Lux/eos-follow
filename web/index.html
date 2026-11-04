@@ -53,6 +53,7 @@
           <select id="spotSelect"></select>
         </div>
         <button class="btn" id="wakeBtn" type="button">Keep screen on</button>
+        <button class="btn" id="followPrint" type="button">Print</button>
       </div>
       <div id="followPanel"></div>
     </div>
@@ -73,6 +74,9 @@
 </main>
 
 <div class="toast hidden" id="toast" role="status"></div>
+<dialog id="fileDialog" aria-labelledby="dlgTitle"></dialog>
+<!-- Filled just before printing; only visible on paper / PDF -->
+<div id="print"></div>
 <script src="app.js"></script>
 </body>
 </html>

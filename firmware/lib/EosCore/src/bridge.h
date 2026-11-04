@@ -15,7 +15,7 @@
 
 namespace eos {
 
-constexpr const char *kFirmwareVersion = "0.3.0";
+constexpr const char *kFirmwareVersion = "0.4.0";
 constexpr uint16_t kEosTcpPort = 3037;
 
 class Storage {
