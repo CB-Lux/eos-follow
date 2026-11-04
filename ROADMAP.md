@@ -79,6 +79,10 @@ Setup: Eos OSC enabled, TCP format 1.1 (port 3037); sACN output on.
 - [x] Edit: move one step or all steps of a spot to another cue – drag & drop or "Move…" for touch (v0.3)
 - [ ] Try drag & drop on the real devices (iPad Safari, Android Chrome); phones use "Move…"
 - [ ] Fix parsing based on real OSC logs (cue args, patch args)
+- [x] UI languages English / German / French, chosen per device in Setup (defaults to the device language);
+  IN/OUT/CHANGE/NOTE and ON/OFF stay English. Setup › Info: version, credits, GitHub link (v0.5)
+- [ ] Make the GitHub repo `CB-Lux/eos-follow` public so the Info link works for everyone (now private → 404)
+- [ ] Have a native speaker check the German and French texts on site
 - [ ] Copy steps from another cue / spot; templates ("IN on X")
 - [x] Print / PDF cue sheets: one spot, every spot one page each, or all spots on one sheet (Setup and Follow) (v0.4)
 - [x] Files: notes as CSV, settings file (console, channels, spots) to set up a spare bridge, load a notes file
@@ -108,3 +112,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.2.3 | 2026-11-04 | Active cue kept when Eos sends the bare progress message; `/api/debug/osc` log of Eos messages |
 | v0.3 | 2026-11-04 | Follow steps in Show (toggle), Follow lists all the spot's cues, move steps between cues in Edit (its firmware still reports 0.2.3; `latest` reports 0.3.0) |
 | v0.4 | 2026-11-04 | Files & print: print / PDF cue sheets per spot, CSV export, settings file, load notes with merge per spot |
+| v0.5 | 2026-11-04 | UI in English / German / French (per device), Setup › Info with GitHub link and credits, phone tabs fit longer names |

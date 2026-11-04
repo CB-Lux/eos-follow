@@ -6,6 +6,7 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SPOTS = 10;
+const REPO_URL = 'https://github.com/CB-Lux/eos-follow';
 const ACTIONS = [['in', 'IN'], ['out', 'OUT'], ['change', 'CHANGE'], ['note', 'NOTE']];
 
 const prefs = {
@@ -77,7 +78,7 @@ function cueTitle(key, fallbackNumber) {
 function actionLabel(a) { return (ACTIONS.find((x) => x[0] === a) || ['note', 'NOTE'])[1]; }
 function stepMain(s) { return s.target || s.text || actionLabel(s.action); }
 function stepMeta(s) {
-  return [s.size && `size ${s.size}`, s.color && `color ${s.color}`, s.intensity && `@ ${s.intensity}`, s.target && s.text]
+  return [s.size && `${t('size')} ${s.size}`, s.color && `${t('color')} ${s.color}`, s.intensity && `@ ${s.intensity}`, s.target && s.text]
     .filter(Boolean).join(' · ');
 }
 function addrToText(a) { return a > 0 ? `${Math.floor((a - 1) / 512) + 1}/${((a - 1) % 512) + 1}` : ''; }
@@ -136,7 +137,7 @@ function syncVersions(v) {
   for (const [name, load] of tasks) {
     if (v[name] !== S.loaded[name]) {
       S.loaded[name] = v[name];
-      load().catch((e) => toast(`Loading ${name} failed: ${e.message}`, true));
+      load().catch((e) => toast(t('Loading {what} failed: {err}', { what: name, err: e.message }), true));
     }
   }
 }
@@ -164,10 +165,10 @@ function onLive(live) {
 function renderStatus(bridgeLost) {
   const dot = $('eosDot');
   const l = S.live;
-  let cls = 'offline', text = 'Bridge offline';
+  let cls = 'offline', text = t('Bridge offline');
   if (!bridgeLost && l) {
     cls = l.eos === 'connected' ? 'connected' : l.eos === 'connecting' ? 'connecting' : 'offline';
-    text = l.eos === 'connected' ? 'Eos online' : l.eos === 'connecting' ? 'Connecting to Eos…' : 'Set the console IP in Setup';
+    text = l.eos === 'connected' ? t('Eos online') : l.eos === 'connecting' ? t('Connecting to Eos…') : t('Set the console IP in Setup');
   }
   dot.className = 'dot ' + cls;
   $('eosText').textContent = text;
@@ -191,12 +192,12 @@ function renderCueList() {
   const tg = $('fsToggle');
   tg.setAttribute('aria-pressed', String(S.showSteps));
   tg.classList.toggle('on', S.showSteps);
-  $('listTitle').textContent = `Cue List ${S.list}`;
-  $('cueCount').textContent = S.cues.length ? `${S.cues.length} cues` : '';
+  $('listTitle').textContent = t('Cue List {n}', { n: S.list });
+  $('cueCount').textContent = S.cues.length ? t('{n} cues', { n: S.cues.length }) : '';
   const empty = $('cueEmpty');
   if (!S.cues.length) {
     $('cueList').innerHTML = '';
-    empty.textContent = S.live && S.live.loading ? 'Loading cues…' : S.live && S.live.eos === 'connected' ? 'No cues in this list.' : 'Waiting for Eos…';
+    empty.textContent = S.live && S.live.loading ? t('Loading cues…') : S.live && S.live.eos === 'connected' ? t('No cues in this list.') : t('Waiting for Eos…');
     empty.classList.remove('hidden');
     return;
   }
@@ -212,7 +213,7 @@ function renderCueList() {
         ${c.follow ? `<span class="badge f">F ${esc(c.follow)}</span>` : ''}
         ${c.hang ? `<span class="badge h">H ${esc(c.hang)}</span>` : ''}
         ${c.mark ? '<span class="badge m">M</span>' : ''}
-        ${fs ? `<span class="badge fs" title="Follow spots with notes">FS ${fs}</span>` : ''}
+        ${fs ? `<span class="badge fs" title="${t('Follow spots with notes')}">FS ${fs}</span>` : ''}
       </span></div>${S.showSteps ? cueStepsHtml(c.key) : ''}</li>`;
   }).join('');
   S.lastActiveKey = null;
@@ -223,7 +224,7 @@ function renderLiveCue() {
   const l = S.live;
   if (!l) return;
   $('activeText').textContent = l.activeText ? '▶ ' + l.activeText : '';
-  $('pendingText').textContent = l.pendingText ? 'Next ' + l.pendingText : '';
+  $('pendingText').textContent = l.pendingText ? t('Next') + ' ' + l.pendingText : '';
   const activeKey = l.active && l.active.key;
   const pendingKey = l.pending && l.pending.key;
   for (const li of $('cueList').children) {
@@ -283,14 +284,14 @@ function renderLevels() {
       tile.querySelector('.fill').style.height = `${v}%`;
     }
   }
-  $('sacnState').textContent = $('chanGrid').children.length && !live ? 'no sACN' : '';
+  $('sacnState').textContent = $('chanGrid').children.length && !live ? t('no sACN') : '';
 }
 
 // ---- Follow view -----------------------------------------------------------
 
 function renderSpotSelect() {
   const sel = $('spotSelect');
-  const opts = [`<option value="-1">Overview – all spots</option>`];
+  const opts = [`<option value="-1">${t('Overview – all spots')}</option>`];
   for (let i = 0; i < SPOTS; i++) {
     const s = spotInfo(i);
     opts.push(`<option value="${i}">${esc(s.name)}${s.op ? ' – ' + esc(s.op) : ''}</option>`);
@@ -326,8 +327,8 @@ function renderFollow() {
         <div class="top"><span class="spot-chip" style="background:${esc(s.color)}"></span>${esc(s.name)}
           <span class="onoff ${st.on ? 'on' : 'off'}" style="margin-left:auto">${st.on ? 'ON' : 'OFF'}</span></div>
         ${s.op ? `<div class="muted">${esc(s.op)}</div>` : ''}
-        <div>${cur ? `<span class="act ${esc(cur.action)}" style="padding:2px 6px;border-radius:4px;font:700 12px var(--mono)">${actionLabel(cur.action)}</span> ${esc(stepMain(cur))} <span class="muted">(${st.step + 1}/${steps.length})</span>` : '<span class="muted">No action in this cue</span>'}</div>
-        ${next ? `<div class="muted">Standby: ${actionLabel(next.action)} ${esc(stepMain(next))}</div>` : ''}
+        <div>${cur ? `<span class="act ${esc(cur.action)}" style="padding:2px 6px;border-radius:4px;font:700 12px var(--mono)">${actionLabel(cur.action)}</span> ${esc(stepMain(cur))} <span class="muted">(${st.step + 1}/${steps.length})</span>` : `<span class="muted">${t('No action in this cue')}</span>`}</div>
+        ${next ? `<div class="muted">${t('Standby')}: ${actionLabel(next.action)} ${esc(stepMain(next))}</div>` : ''}
       </div>`;
     }).join('')}</div>`;
     return;
@@ -360,9 +361,9 @@ function buildFollowList(activeKey, pendingKey) {
   const card = (it) => {
     const steps = stepsFor(it.key, spot);
     return `<div class="fcue" data-key="${esc(it.key)}">
-      <div class="fcue-head"><span class="mono num">Cue ${esc(it.number)}</span><span class="label">${esc(it.label)}</span><span class="tag"></span></div>
+      <div class="fcue-head"><span class="mono num">${t('Cue')} ${esc(it.number)}</span><span class="label">${esc(it.label)}</span><span class="tag"></span></div>
       <div class="progress"><div></div></div>
-      ${steps.length ? stepsHtml(steps) : `<p class="muted none">No action for ${esc(s.name)} in this cue.</p>`}
+      ${steps.length ? stepsHtml(steps) : `<p class="muted none">${t('No action for {spot} in this cue.', { spot: esc(s.name) })}</p>`}
     </div>`;
   };
   const panel = $('followPanel');
@@ -373,14 +374,14 @@ function buildFollowList(activeKey, pendingKey) {
       <span class="onoff" id="followOnOff"></span>
     </div>
     <div class="flist">
-      ${items.map(card).join('') || `<div class="empty">No steps for ${esc(s.name)} yet – write them in Edit.</div>`}
-      ${orphans.length ? `<h3 class="muted flist-sub">Not in this cue list</h3>${orphans.map(card).join('')}` : ''}
+      ${items.map(card).join('') || `<div class="empty">${t('No steps for {spot} yet – write them in Edit.', { spot: esc(s.name) })}</div>`}
+      ${orphans.length ? `<h3 class="muted flist-sub">${t('Not in this cue list')}</h3>${orphans.map(card).join('')}` : ''}
     </div>
     <div class="follow-bar">
-      <button class="btn small hidden" id="followJump">Active cue</button>
+      <button class="btn small hidden" id="followJump">${t('Active cue')}</button>
       <div class="follow-actions">
-        <button class="btn small" id="prevStep">◀ Back</button>
-        <button class="btn primary next" id="nextStep">Next step ▶</button>
+        <button class="btn small" id="prevStep">◀ ${t('Back')}</button>
+        <button class="btn primary next" id="nextStep">${t('Next step')} ▶</button>
       </div>
     </div>`;
   $('followHead').style.top = `${document.querySelector('.topbar').offsetHeight}px`;
@@ -408,14 +409,16 @@ function updateFollowLive() {
     const pending = !active && card.dataset.key === pendingKey;
     card.classList.toggle('active', active);
     card.classList.toggle('pending', pending);
-    card.querySelector('.tag').textContent = active ? 'Now' : pending ? 'Standby' : '';
+    card.querySelector('.tag').textContent = active ? t('Now') : pending ? t('Standby') : '';
     card.querySelector('.progress div').style.width = active ? `${Math.round((l.active.progress || 0) * 100)}%` : '0%';
     card.querySelectorAll('.step').forEach((li, i) => {
       li.classList.toggle('done', active && i < st.step);
       li.classList.toggle('current', active && i === st.step);
     });
     const none = card.querySelector('.none');
-    if (none) none.textContent = `No action for ${spotInfo(S.spot).name} in this cue${active ? ` – spot stays ${st.on ? 'ON' : 'OFF'}` : ''}.`;
+    if (none) none.textContent = active
+      ? t('No action for {spot} in this cue – spot stays {state}.', { spot: spotInfo(S.spot).name, state: st.on ? 'ON' : 'OFF' })
+      : t('No action for {spot} in this cue.', { spot: spotInfo(S.spot).name });
   }
   const steps = stepsFor(activeKey, S.spot);
   $('prevStep').disabled = st.step === 0;
@@ -456,7 +459,7 @@ let wakeLock = null;
 let wantWake = false;
 async function acquireWake() {
   if (!('wakeLock' in navigator)) {
-    toast('This browser cannot keep the screen on – change the auto-lock setting instead.', true);
+    toast(t('This browser cannot keep the screen on – change the auto-lock setting instead.'), true);
     wantWake = false;
     return;
   }
@@ -473,7 +476,7 @@ async function toggleWake() {
   else if (wakeLock) await wakeLock.release();
   updateWakeBtn();
 }
-function updateWakeBtn() { $('wakeBtn').textContent = wantWake && wakeLock ? 'Screen stays on ✓' : 'Keep screen on'; }
+function updateWakeBtn() { $('wakeBtn').textContent = wantWake && wakeLock ? t('Screen stays on ✓') : t('Keep screen on'); }
 
 // ---- Edit view -------------------------------------------------------------
 
@@ -496,10 +499,10 @@ function renderEdit() {
       <span class="badges">${dots}</span></button>`;
   };
   $('editCues').innerHTML = `
-    <div class="pane-head" style="top:0"><div class="row"><span class="pane-title">Cue List ${S.list}</span>
-      <button class="btn small" id="editGoActive" ${activeKey ? '' : 'disabled'}>Active cue</button></div></div>
-    ${S.cues.map((c) => cueButton(c.key, c.number, c.label)).join('') || '<div class="empty">No cues loaded yet.</div>'}
-    ${orphans.length ? `<div class="pane-head" style="top:0"><span class="muted">Notes for cues not in this list</span></div>
+    <div class="pane-head" style="top:0"><div class="row"><span class="pane-title">${t('Cue List {n}', { n: S.list })}</span>
+      <button class="btn small" id="editGoActive" ${activeKey ? '' : 'disabled'}>${t('Active cue')}</button></div></div>
+    ${S.cues.map((c) => cueButton(c.key, c.number, c.label)).join('') || `<div class="empty">${t('No cues loaded yet.')}</div>`}
+    ${orphans.length ? `<div class="pane-head" style="top:0"><span class="muted">${t('Notes for cues not in this list')}</span></div>
       ${orphans.map((k) => cueButton(k, S.notes.cues[k].number || '?', S.notes.cues[k].label)).join('')}` : ''}`;
   $('editCues').querySelectorAll('button.cue').forEach((b) => {
     b.onclick = () => selectEdit(b.dataset.key, S.edit.spot);
@@ -528,49 +531,49 @@ function renderEditMain() {
   const main = $('editMain');
   const key = S.edit.key;
   if (!key) {
-    main.innerHTML = '<div class="empty">Select a cue on the left.</div>';
+    main.innerHTML = `<div class="empty">${t('Select a cue on the left.')}</div>`;
     return;
   }
   if (!S.edit.draft) S.edit.draft = JSON.parse(JSON.stringify(stepsFor(key, S.edit.spot)));
-  const t = cueTitle(key);
+  const ct = cueTitle(key);
   const tabs = Array.from({ length: SPOTS }, (_, i) => {
     const n = i === S.edit.spot ? S.edit.draft.length : stepsFor(key, i).length;
-    const drag = i === S.edit.spot && n ? ' draggable="true" title="Drag onto a cue on the left to move all these steps"' : '';
+    const drag = i === S.edit.spot && n ? ` draggable="true" title="${t('Drag onto a cue on the left to move all these steps')}"` : '';
     return `<button role="tab" aria-selected="${i === S.edit.spot}" data-spot="${i}"${drag}>
       <span class="spot-chip" style="background:${esc(spotInfo(i).color)}"></span>${esc(spotInfo(i).name)}
       ${n ? `<span class="count">${n}</span>` : ''}</button>`;
   }).join('');
   const rows = S.edit.draft.map((s, i) => `
     <div class="step-edit" data-i="${i}">
-      <div class="field"><label for="a${i}">Action</label><select id="a${i}" data-f="action">
+      <div class="field"><label for="a${i}">${t('Action')}</label><select id="a${i}" data-f="action">
         ${ACTIONS.map(([v, l]) => `<option value="${v}" ${s.action === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div class="field"><label for="t${i}">Target / actor</label><input type="text" id="t${i}" data-f="target" value="${esc(s.target)}" maxlength="200"></div>
-      <div class="field"><label for="s${i}">Size</label><input type="text" id="s${i}" data-f="size" value="${esc(s.size)}" maxlength="200"></div>
-      <div class="field"><label for="c${i}">Color / frame</label><input type="text" id="c${i}" data-f="color" value="${esc(s.color)}" maxlength="200"></div>
-      <div class="field"><label for="n${i}">Intensity</label><input type="text" id="n${i}" data-f="intensity" value="${esc(s.intensity)}" maxlength="200"></div>
-      <div class="field text"><label for="x${i}">Note</label><input type="text" id="x${i}" data-f="text" value="${esc(s.text)}" maxlength="200"></div>
+      <div class="field"><label for="t${i}">${t('Target / actor')}</label><input type="text" id="t${i}" data-f="target" value="${esc(s.target)}" maxlength="200"></div>
+      <div class="field"><label for="s${i}">${t('Size')}</label><input type="text" id="s${i}" data-f="size" value="${esc(s.size)}" maxlength="200"></div>
+      <div class="field"><label for="c${i}">${t('Color / frame')}</label><input type="text" id="c${i}" data-f="color" value="${esc(s.color)}" maxlength="200"></div>
+      <div class="field"><label for="n${i}">${t('Intensity')}</label><input type="text" id="n${i}" data-f="intensity" value="${esc(s.intensity)}" maxlength="200"></div>
+      <div class="field text"><label for="x${i}">${t('Note')}</label><input type="text" id="x${i}" data-f="text" value="${esc(s.text)}" maxlength="200"></div>
       <div class="tools">
-        <span class="icon-btn drag-handle" draggable="true" title="Drag onto a cue on the left to move this step" aria-hidden="true">⠿</span>
-        <button class="icon-btn" data-op="move" aria-label="Move step to another cue" title="Move to another cue">⇢</button>
-        <button class="icon-btn" data-op="up" aria-label="Move step up" ${i === 0 ? 'disabled' : ''}>↑</button>
-        <button class="icon-btn" data-op="down" aria-label="Move step down" ${i === S.edit.draft.length - 1 ? 'disabled' : ''}>↓</button>
-        <button class="icon-btn" data-op="del" aria-label="Delete step">✕</button>
+        <span class="icon-btn drag-handle" draggable="true" title="${t('Drag onto a cue on the left to move this step')}" aria-hidden="true">⠿</span>
+        <button class="icon-btn" data-op="move" aria-label="${t('Move step to another cue')}" title="${t('Move to another cue')}">⇢</button>
+        <button class="icon-btn" data-op="up" aria-label="${t('Move step up')}" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="icon-btn" data-op="down" aria-label="${t('Move step down')}" ${i === S.edit.draft.length - 1 ? 'disabled' : ''}>↓</button>
+        <button class="icon-btn" data-op="del" aria-label="${t('Delete step')}">✕</button>
       </div>
     </div>`).join('');
 
   main.innerHTML = `
-    <div class="cue-title"><span class="mono">Cue ${esc(t.number)}</span><span>${esc(t.label)}</span></div>
-    <div class="spot-tabs" role="tablist" aria-label="Follow spot">${tabs}</div>
-    ${rows || `<p class="muted">No steps for ${esc(spotInfo(S.edit.spot).name)} in this cue yet.</p>`}
+    <div class="cue-title"><span class="mono">${t('Cue')} ${esc(ct.number)}</span><span>${esc(ct.label)}</span></div>
+    <div class="spot-tabs" role="tablist" aria-label="${t('Follow spot')}">${tabs}</div>
+    ${rows || `<p class="muted">${t('No steps for {spot} in this cue yet.', { spot: esc(spotInfo(S.edit.spot).name) })}</p>`}
     <div class="edit-bar">
       ${ACTIONS.map(([v, l]) => `<button class="btn small" data-add="${v}">+ ${l}</button>`).join('')}
     </div>
     ${S.edit.moving !== null ? movePickerHtml() : ''}
     <div class="edit-bar">
-      <button class="btn primary" id="saveSteps" ${S.edit.dirty ? '' : 'disabled'}>Save</button>
-      <button class="btn" id="revertSteps" ${S.edit.dirty ? '' : 'disabled'}>Revert</button>
-      <button class="btn" id="moveAll" ${S.edit.draft.length ? '' : 'disabled'}>Move all to…</button>
-      ${S.edit.dirty ? '<span class="unsaved">Unsaved changes – saved automatically when you switch cue or spot</span>' : ''}
+      <button class="btn primary" id="saveSteps" ${S.edit.dirty ? '' : 'disabled'}>${t('Save')}</button>
+      <button class="btn" id="revertSteps" ${S.edit.dirty ? '' : 'disabled'}>${t('Revert')}</button>
+      <button class="btn" id="moveAll" ${S.edit.draft.length ? '' : 'disabled'}>${t('Move all to…')}</button>
+      ${S.edit.dirty ? `<span class="unsaved">${t('Unsaved changes – saved automatically when you switch cue or spot')}</span>` : ''}
     </div>`;
 
   main.querySelectorAll('.spot-tabs button').forEach((b) => { b.onclick = () => selectEdit(S.edit.key, Number(b.dataset.spot)); });
@@ -640,12 +643,13 @@ function movePickerHtml() {
   const known = new Set(S.cues.map((c) => c.key));
   const opts = S.cues.filter((c) => c.key !== S.edit.key).map((c) => [c.key, c.number, c.label])
     .concat(Object.keys(S.notes.cues || {}).filter((k) => !known.has(k) && k !== S.edit.key)
-      .map((k) => [k, cueTitle(k).number, `${cueTitle(k).label} (not in list)`]));
+      .map((k) => [k, cueTitle(k).number, `${cueTitle(k).label} (${t('not in list')})`]));
   return `<div class="move-bar">
-    <span>${step ? `Move <b>${esc(actionLabel(step.action))} ${esc(stepMain(step))}</b> to` : `Move all ${S.edit.draft.length} steps of ${esc(spotInfo(S.edit.spot).name)} to`}</span>
-    <select id="moveTo" aria-label="Target cue">${opts.map(([k, n, l]) => `<option value="${esc(k)}">${esc(n)}${l ? ' – ' + esc(l) : ''}</option>`).join('')}</select>
-    <button class="btn small primary" id="moveGo" ${opts.length ? '' : 'disabled'}>Move</button>
-    <button class="btn small" id="moveCancel">Cancel</button>
+    <span>${step ? t('Move {step} to', { step: `<b>${esc(actionLabel(step.action))} ${esc(stepMain(step))}</b>` })
+      : t('Move all {n} steps of {spot} to', { n: S.edit.draft.length, spot: esc(spotInfo(S.edit.spot).name) })}</span>
+    <select id="moveTo" aria-label="${t('Target cue')}">${opts.map(([k, n, l]) => `<option value="${esc(k)}">${esc(n)}${l ? ' – ' + esc(l) : ''}</option>`).join('')}</select>
+    <button class="btn small primary" id="moveGo" ${opts.length ? '' : 'disabled'}>${t('Move')}</button>
+    <button class="btn small" id="moveCancel">${t('Cancel')}</button>
   </div>`;
 }
 
@@ -681,7 +685,7 @@ async function saveDraft() {
   if (!S.edit.dirty || !S.edit.key) return;
   await putSteps(S.edit.key, S.edit.spot, S.edit.draft);
   S.edit.dirty = false;
-  toast('Saved');
+  toast(t('Saved'));
   renderEdit();
 }
 
@@ -700,16 +704,16 @@ async function moveSteps(what, toKey) {
   S.edit.draft = null;
   try {
     await putSteps(fromKey, spot, rest);
-    toast(`Moved ${moved.length === 1 ? '1 step' : `${moved.length} steps`} to cue ${to}`);
+    toast(moved.length === 1 ? t('Moved 1 step to cue {cue}', { cue: to }) : t('Moved {n} steps to cue {cue}', { n: moved.length, cue: to }));
   } catch (e) {
-    toast(`Copied to cue ${to}, but not removed here: ${e.message}`, true);
+    toast(t('Copied to cue {cue}, but not removed here: {err}', { cue: to, err: e.message }), true);
   }
   renderEdit();
 }
 
 async function selectEdit(key, spot) {
   if (S.edit.dirty) {
-    try { await saveDraft(); } catch (e) { toast(`Not saved: ${e.message}`, true); return; }
+    try { await saveDraft(); } catch (e) { toast(t('Not saved: {err}', { err: e.message }), true); return; }
   }
   S.edit.key = key;
   S.edit.spot = spot;
@@ -723,89 +727,102 @@ async function selectEdit(key, spot) {
 
 function renderSetup() {
   const c = S.config;
-  if (!c) { $('setup').innerHTML = '<div class="empty">Loading…</div>'; return; }
+  if (!c) { $('setup').innerHTML = `<div class="empty">${t('Loading…')}</div>`; return; }
   S.setupDirty = false;
   const chanRows = (c.channels || []).map((ch, i) => `
     <div class="chan-row" data-i="${i}">
-      <div class="field"><label for="cc${i}">Channel</label><input type="number" id="cc${i}" data-f="channel" value="${ch.channel}" min="1"></div>
-      <div class="field"><label for="cl${i}">Label</label><input type="text" id="cl${i}" data-f="label" value="${esc(ch.label)}" maxlength="40"></div>
-      <div class="field"><label for="ca${i}">Address</label><input type="text" id="ca${i}" data-f="address" value="${addrToText(ch.address)}" placeholder="2/1"></div>
-      <label class="check"><input type="checkbox" data-f="wide" ${ch.wide ? 'checked' : ''}> 16-bit</label>
-      <button class="icon-btn" data-del="${i}" aria-label="Remove channel ${ch.channel}">✕</button>
+      <div class="field"><label for="cc${i}">${t('Channel')}</label><input type="number" id="cc${i}" data-f="channel" value="${ch.channel}" min="1"></div>
+      <div class="field"><label for="cl${i}">${t('Label')}</label><input type="text" id="cl${i}" data-f="label" value="${esc(ch.label)}" maxlength="40"></div>
+      <div class="field"><label for="ca${i}">${t('Address')}</label><input type="text" id="ca${i}" data-f="address" value="${addrToText(ch.address)}" placeholder="2/1"></div>
+      <label class="check"><input type="checkbox" data-f="wide" ${ch.wide ? 'checked' : ''}> ${t('16-bit')}</label>
+      <button class="icon-btn" data-del="${i}" aria-label="${t('Remove channel {n}', { n: ch.channel })}">✕</button>
     </div>`).join('');
   const spotRows = Array.from({ length: SPOTS }, (_, i) => {
     const s = spotInfo(i);
     return `<div class="spot-row" data-i="${i}">
       <span class="mono muted" style="align-self:center">${i + 1}</span>
-      <div class="field"><label for="sn${i}">Name</label><input type="text" id="sn${i}" data-f="name" value="${esc(s.name)}" maxlength="40"></div>
-      <div class="field op"><label for="so${i}">Operator</label><input type="text" id="so${i}" data-f="op" value="${esc(s.op)}" maxlength="40"></div>
-      <div class="field"><label for="sc${i}">Color</label><input type="color" id="sc${i}" data-f="color" value="${esc(s.color)}"></div>
+      <div class="field"><label for="sn${i}">${t('Name')}</label><input type="text" id="sn${i}" data-f="name" value="${esc(s.name)}" maxlength="40"></div>
+      <div class="field op"><label for="so${i}">${t('Operator')}</label><input type="text" id="so${i}" data-f="op" value="${esc(s.op)}" maxlength="40"></div>
+      <div class="field"><label for="sc${i}">${t('Color')}</label><input type="color" id="sc${i}" data-f="color" value="${esc(s.color)}"></div>
     </div>`;
   }).join('');
 
   $('setup').innerHTML = `
     <div class="section">
-      <h2>Console</h2>
-      <p>On Eos: Setup › System › Show Control › OSC – enable OSC TCP, format 1.1 (port 3037). The bridge only <b>asks</b> Eos questions (get / subscribe / ping); it never sends commands.</p>
-      <div class="grid2">
-        <div class="field"><label for="eosIp">Eos IP address</label><input type="text" id="eosIp" value="${esc(c.eosIp)}" placeholder="10.101.100.101" inputmode="decimal"></div>
-        <div class="field"><label for="cueListNum">Cue list (0 = follow active list)</label><input type="number" id="cueListNum" value="${c.cueList}" min="0"></div>
-      </div>
-    </div>
-    <div class="section">
-      <h2>Bridge network</h2>
-      <p>Takes effect after the bridge restarts (unplug / replug power). Without DHCP or if DHCP fails, the static address is used.</p>
-      <label class="check"><input type="checkbox" id="dhcp" ${c.dhcp ? 'checked' : ''}> Use DHCP</label>
-      <div class="grid2">
-        <div class="field"><label for="ip">Static IP</label><input type="text" id="ip" value="${esc(c.ip)}" inputmode="decimal"></div>
-        <div class="field"><label for="mask">Subnet mask</label><input type="text" id="mask" value="${esc(c.mask)}" inputmode="decimal"></div>
-        <div class="field"><label for="gw">Gateway</label><input type="text" id="gw" value="${esc(c.gateway)}" inputmode="decimal"></div>
-      </div>
-    </div>
-    <div class="section">
-      <h2>Channels</h2>
-      <p>Levels are read passively from sACN. The address is the channel's intensity (universe/address, e.g. 2/1). "Fetch from Eos" fills addresses from the patch.</p>
+      <h2>${t('Language')}</h2>
       <div class="edit-bar">
-        <div class="field" style="flex:1 1 200px"><label for="addChans">Add channels</label><input type="text" id="addChans" placeholder="1-10, 21, 50 thru 55"></div>
-        <button class="btn" id="addChansBtn" style="align-self:end">Add</button>
-        <button class="btn" id="fetchPatch" style="align-self:end">Fetch addresses from Eos</button>
+        <div class="field" style="flex:1 1 220px"><label for="langSelect">${t('Language of this device')}</label>
+          <select id="langSelect">${LANGS.map(([v, n]) => `<option value="${v}" ${v === LANG ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       </div>
-      <div id="chanRows" style="display:flex;flex-direction:column;gap:8px">${chanRows || '<p>No channels yet.</p>'}</div>
     </div>
-    <div class="edit-bar"><button class="btn primary" id="saveConfig">Save settings</button></div>
     <div class="section">
-      <h2>Follow spots</h2>
+      <h2>${t('Console')}</h2>
+      <p>${t('On Eos: Setup › System › Show Control › OSC – enable OSC TCP, format 1.1 (port 3037). The bridge only <b>asks</b> Eos questions (get / subscribe / ping); it never sends commands.')}</p>
+      <div class="grid2">
+        <div class="field"><label for="eosIp">${t('Eos IP address')}</label><input type="text" id="eosIp" value="${esc(c.eosIp)}" placeholder="10.101.100.101" inputmode="decimal"></div>
+        <div class="field"><label for="cueListNum">${t('Cue list (0 = follow active list)')}</label><input type="number" id="cueListNum" value="${c.cueList}" min="0"></div>
+      </div>
+    </div>
+    <div class="section">
+      <h2>${t('Bridge network')}</h2>
+      <p>${t('Takes effect after the bridge restarts (unplug / replug power). Without DHCP or if DHCP fails, the static address is used.')}</p>
+      <label class="check"><input type="checkbox" id="dhcp" ${c.dhcp ? 'checked' : ''}> ${t('Use DHCP')}</label>
+      <div class="grid2">
+        <div class="field"><label for="ip">${t('Static IP')}</label><input type="text" id="ip" value="${esc(c.ip)}" inputmode="decimal"></div>
+        <div class="field"><label for="mask">${t('Subnet mask')}</label><input type="text" id="mask" value="${esc(c.mask)}" inputmode="decimal"></div>
+        <div class="field"><label for="gw">${t('Gateway')}</label><input type="text" id="gw" value="${esc(c.gateway)}" inputmode="decimal"></div>
+      </div>
+    </div>
+    <div class="section">
+      <h2>${t('Channels')}</h2>
+      <p>${t('Levels are read passively from sACN. The address is the channel\'s intensity (universe/address, e.g. 2/1). "Fetch addresses from Eos" fills addresses from the patch.')}</p>
+      <div class="edit-bar">
+        <div class="field" style="flex:1 1 200px"><label for="addChans">${t('Add channels')}</label><input type="text" id="addChans" placeholder="${t('1-10, 21, 50 thru 55')}"></div>
+        <button class="btn" id="addChansBtn" style="align-self:end">${t('Add')}</button>
+        <button class="btn" id="fetchPatch" style="align-self:end">${t('Fetch addresses from Eos')}</button>
+      </div>
+      <div id="chanRows" style="display:flex;flex-direction:column;gap:8px">${chanRows || `<p>${t('No channels yet.')}</p>`}</div>
+    </div>
+    <div class="edit-bar"><button class="btn primary" id="saveConfig">${t('Save settings')}</button></div>
+    <div class="section">
+      <h2>${t('Follow spots')}</h2>
       <div style="display:flex;flex-direction:column;gap:8px">${spotRows}</div>
-      <div class="edit-bar"><button class="btn primary" id="saveSpots">Save follow spots</button></div>
+      <div class="edit-bar"><button class="btn primary" id="saveSpots">${t('Save follow spots')}</button></div>
     </div>
     <div class="section">
-      <h2>Files &amp; print</h2>
-      <p>Notes are stored on the bridge's SD card, one file per Eos show. Save a copy before each show.
-        On a phone or tablet, pick the USB stick in the save / open dialog (Files app).</p>
-      <h3>Notes</h3>
+      <h2>${t('Files &amp; print')}</h2>
+      <p>${t('Notes are stored on the bridge\'s SD card, one file per Eos show. Save a copy before each show. On a phone or tablet, pick the USB stick in the save / open dialog (Files app).')}</p>
+      <h3>${t('Notes')}</h3>
       <div class="edit-bar">
-        <a class="btn" href="/api/backup" download>Download notes</a>
-        <button class="btn" id="csvBtn" type="button">Download CSV</button>
-        <label class="btn" for="notesFile">Load notes file…</label>
+        <a class="btn" href="/api/backup" download>${t('Download notes')}</a>
+        <button class="btn" id="csvBtn" type="button">${t('Download CSV')}</button>
+        <label class="btn" for="notesFile">${t('Load notes file…')}</label>
         <input type="file" id="notesFile" accept="application/json,.json" class="hidden">
       </div>
-      <h3>Settings</h3>
-      <p>Console, channels and follow spots – to set up a spare bridge from the same file.</p>
+      <h3>${t('Settings')}</h3>
+      <p>${t('Console, channels and follow spots – to set up a spare bridge from the same file.')}</p>
       <div class="edit-bar">
-        <button class="btn" id="settingsBtn" type="button">Download settings</button>
-        <label class="btn" for="settingsFile">Load settings file…</label>
+        <button class="btn" id="settingsBtn" type="button">${t('Download settings')}</button>
+        <label class="btn" for="settingsFile">${t('Load settings file…')}</label>
         <input type="file" id="settingsFile" accept="application/json,.json" class="hidden">
       </div>
-      <h3>Print / PDF</h3>
-      <p>Cue sheets with the steps. Choose "Save as PDF" in the print dialog to keep a file.</p>
+      <h3>${t('Print / PDF')}</h3>
+      <p>${t('Cue sheets with the steps. Choose "Save as PDF" in the print dialog to keep a file.')}</p>
       <div class="edit-bar">
-        <select id="printWhat" aria-label="What to print" style="flex:1 1 220px">${printOptionsHtml()}</select>
-        <button class="btn" id="printBtn" type="button">Print / PDF</button>
+        <select id="printWhat" aria-label="${t('What to print')}" style="flex:1 1 220px">${printOptionsHtml()}</select>
+        <button class="btn" id="printBtn" type="button">${t('Print / PDF')}</button>
       </div>
     </div>
     <div class="section">
-      <h2>Status</h2>
-      <dl class="kv" id="statusList"><dt>Loading</dt><dd>…</dd></dl>
+      <h2>${t('Status')}</h2>
+      <dl class="kv" id="statusList"><dt>${t('Loading')}</dt><dd>…</dd></dl>
+    </div>
+    <div class="section info">
+      <h2>${t('Info')}</h2>
+      <p class="info-name">Eos Follow <span class="mono" id="infoVersion"></span></p>
+      <p>${t('Built by CB-Lux and Claude.')}</p>
+      <p>${t('Read-only towards Eos: the bridge only asks questions, it never sends commands.')}</p>
+      <div class="edit-bar"><a class="btn" href="${REPO_URL}" target="_blank" rel="noopener">${t('Source code on GitHub')} ↗</a></div>
     </div>`;
 
   $('setup').querySelectorAll('input:not([type="file"])').forEach((i) => i.addEventListener('input', () => { S.setupDirty = true; }));
@@ -825,7 +842,7 @@ function renderSetup() {
     try {
       const r = await api('PUT', '/api/config', readSetup());
       S.setupDirty = false;
-      toast(r.rebootRequired ? 'Saved – restart the bridge for the network change' : 'Settings saved');
+      toast(r.rebootRequired ? t('Saved – restart the bridge for the network change') : t('Settings saved'));
     } catch (e) { toast(e.message, true); }
   };
   $('fetchPatch').onclick = async () => {
@@ -833,7 +850,7 @@ function renderSetup() {
       if (S.setupDirty) await api('PUT', '/api/config', readSetup());
       const r = await api('POST', '/api/patch/fetch');
       S.setupDirty = false;
-      toast(`Asked Eos for ${r.requested} channels`);
+      toast(t('Asked Eos for {n} channels', { n: r.requested }));
     } catch (e) { toast(e.message, true); }
   };
   $('saveSpots').onclick = async () => {
@@ -842,12 +859,13 @@ function renderSetup() {
       op: row.querySelector('[data-f="op"]').value,
       color: row.querySelector('[data-f="color"]').value,
     }));
-    try { await api('PUT', '/api/spots', spots); toast('Follow spots saved'); } catch (e) { toast(e.message, true); }
+    try { await api('PUT', '/api/spots', spots); toast(t('Follow spots saved')); } catch (e) { toast(e.message, true); }
   };
   $('csvBtn').onclick = () => exportCsv().catch((e) => toast(e.message, true));
   $('settingsBtn').onclick = () => exportSettings().catch((e) => toast(e.message, true));
   $('notesFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importNotes(f); };
   $('settingsFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importSettings(f); };
+  $('langSelect').onchange = (e) => setLang(e.target.value);
   $('printWhat').value = prefs.get('printWhat', 'all');
   $('printBtn').onclick = () => { prefs.set('printWhat', $('printWhat').value); printSheet(parsePrintMode($('printWhat').value)); };
   refreshStatus();
@@ -876,13 +894,14 @@ async function refreshStatus() {
     const s = await api('GET', '/api/status');
     const up = s.uptime;
     const uptime = `${Math.floor(up / 3600)}h ${Math.floor((up % 3600) / 60)}m`;
+    if ($('infoVersion')) $('infoVersion').textContent = s.firmware;
     $('statusList').innerHTML = `
-      <dt>Firmware</dt><dd>${esc(s.firmware)}</dd>
-      <dt>Uptime</dt><dd>${uptime}</dd>
-      <dt>Eos</dt><dd>${esc(s.eos)}</dd>
-      <dt>Show</dt><dd>${esc(s.show) || '–'}</dd>
-      <dt>Queries sent</dt><dd>${s.queriesSent} (read-only)</dd>
-      <dt>Refused</dt><dd>${s.queriesRefused}</dd>
+      <dt>${t('Firmware')}</dt><dd>${esc(s.firmware)}</dd>
+      <dt>${t('Uptime')}</dt><dd>${uptime}</dd>
+      <dt>Eos</dt><dd>${esc(t(s.eos))}</dd>
+      <dt>${t('Show')}</dt><dd>${esc(s.show) || '–'}</dd>
+      <dt>${t('Queries sent')}</dt><dd>${s.queriesSent} (${t('read-only')})</dd>
+      <dt>${t('Refused')}</dt><dd>${s.queriesRefused}</dd>
       <dt>sACN</dt><dd>${(s.universes || []).map((u) => `U${u.universe} ${u.live ? '✓' : '✗'}`).join('  ') || '–'}</dd>`;
   } catch { /* bridge offline: status bar shows it */ }
 }
@@ -966,7 +985,7 @@ function showDialog(title, html, okLabel, onOk) {
   d.innerHTML = `<form method="dialog" class="dlg">
     <h2 id="dlgTitle">${esc(title)}</h2>${html}
     <p class="dlg-error hidden" role="alert"></p>
-    <div class="edit-bar dlg-buttons"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="ok">${esc(okLabel)}</button></div>
+    <div class="edit-bar dlg-buttons"><button class="btn" value="cancel">${t('Cancel')}</button><button class="btn primary" value="ok">${esc(okLabel)}</button></div>
   </form>`;
   const form = d.querySelector('form');
   form.onsubmit = async (e) => {
@@ -989,20 +1008,20 @@ function showDialog(title, html, okLabel, onOk) {
 
 async function importSettings(file) {
   const j = await readJsonFile(file);
-  if (!j || j.format !== 'eos-follow-settings' || !j.config) { toast(`${file.name} is not an Eos Follow settings file`, true); return; }
+  if (!j || j.format !== 'eos-follow-settings' || !j.config) { toast(t('{file} is not an Eos Follow settings file', { file: file.name }), true); return; }
   const c = j.config;
   const spots = Array.isArray(j.spots) ? j.spots.slice(0, SPOTS) : null;
-  showDialog('Load settings', `
+  showDialog(t('Load settings'), `
     <p><b>${esc(file.name)}</b></p>
     <dl class="kv">
-      <dt>Eos IP</dt><dd>${esc(c.eosIp) || '–'}</dd>
-      <dt>Cue list</dt><dd>${Number(c.cueList) ? esc(c.cueList) : 'follow active list'}</dd>
-      <dt>Channels</dt><dd>${(c.channels || []).length}</dd>
-      <dt>Follow spots</dt><dd>${spots ? spots.map((s) => esc(s.name)).join(', ') : '–'}</dd>
+      <dt>${t('Eos IP')}</dt><dd>${esc(c.eosIp) || '–'}</dd>
+      <dt>${t('Cue list')}</dt><dd>${Number(c.cueList) ? esc(c.cueList) : t('follow active list')}</dd>
+      <dt>${t('Channels')}</dt><dd>${(c.channels || []).length}</dd>
+      <dt>${t('Follow spots')}</dt><dd>${spots ? spots.map((s) => esc(s.name)).join(', ') : '–'}</dd>
     </dl>
-    <p>This replaces the console, channel and follow-spot settings of this bridge. Notes are not changed.</p>
-    <label class="check"><input type="checkbox" id="dlgNet"> Also apply the network settings (${c.dhcp ? 'DHCP' : 'static ' + esc(c.ip)})</label>`,
-  'Load settings', async (d) => {
+    <p>${t('This replaces the console, channel and follow-spot settings of this bridge. Notes are not changed.')}</p>
+    <label class="check"><input type="checkbox" id="dlgNet"> ${t('Also apply the network settings ({net})', { net: c.dhcp ? 'DHCP' : t('static') + ' ' + esc(c.ip) })}</label>`,
+  t('Load settings'), async (d) => {
     const cur = await api('GET', '/api/config');
     const cfg = { ...cur, ...c };
     if (!d.querySelector('#dlgNet').checked) NET_KEYS.forEach((k) => { cfg[k] = cur[k]; });
@@ -1011,7 +1030,7 @@ async function importSettings(file) {
     S.setupDirty = false;
     await loadNotes();
     await loadConfig();
-    toast(r.rebootRequired ? 'Settings loaded – restart the bridge for the network change' : 'Settings loaded');
+    toast(r.rebootRequired ? t('Settings loaded – restart the bridge for the network change') : t('Settings loaded'));
   });
 }
 
@@ -1025,7 +1044,7 @@ function importTarget(key, entry, book) {
 
 async function importNotes(file) {
   const j = await readJsonFile(file);
-  if (!j || j.format !== 'eos-follow-notes' || !j.cues || typeof j.cues !== 'object') { toast(`${file.name} is not an Eos Follow notes file`, true); return; }
+  if (!j || j.format !== 'eos-follow-notes' || !j.cues || typeof j.cues !== 'object') { toast(t('{file} is not an Eos Follow notes file', { file: file.name }), true); return; }
   const keys = Object.keys(j.cues);
   const counts = Array.from({ length: SPOTS }, (_, i) => keys.reduce((n, k) => n + bookSteps(j, k, i).length, 0));
   const total = counts.reduce((a, b) => a + b, 0);
@@ -1033,21 +1052,21 @@ async function importNotes(file) {
   const spotRows = counts.map((n, i) => `
     <label class="check"><input type="checkbox" data-spot="${i}" ${n ? 'checked' : ''}>
       <span class="spot-chip" style="background:${esc(bookSpot(j, i).color)}"></span>${i + 1} · ${esc(bookSpot(j, i).name)}
-      <span class="muted">${n} step${n === 1 ? '' : 's'}</span></label>`).join('');
-  showDialog('Load notes', `
-    <p><b>${esc(file.name)}</b>: ${keys.length} cues, ${total} steps. ${inList} of these cues are in the current cue list.</p>
-    <label class="check"><input type="radio" name="dlgMode" value="merge" checked> Merge – take only the spots ticked below, keep the others</label>
+      <span class="muted">${n === 1 ? t('1 step') : t('{n} steps', { n })}</span></label>`).join('');
+  showDialog(t('Load notes'), `
+    <p><b>${esc(file.name)}</b>: ${t('{cues} cues, {steps} steps. {inList} of these cues are in the current cue list.', { cues: keys.length, steps: total, inList })}</p>
+    <label class="check"><input type="radio" name="dlgMode" value="merge" checked> ${t('Merge – take only the spots ticked below, keep the others')}</label>
     <div class="dlg-spots" id="dlgSpots">${spotRows}</div>
-    <label class="check"><input type="radio" name="dlgMode" value="replace"> Replace all notes of the current show (and the spot names)</label>
-    <p>Merge: each ticked spot is replaced by its steps from the file. Cues are matched by Eos UID, then by cue number.</p>`,
-  'Load notes', async (d) => {
+    <label class="check"><input type="radio" name="dlgMode" value="replace"> ${t('Replace all notes of the current show (and the spot names)')}</label>
+    <p>${t('Merge: each ticked spot is replaced by its steps from the file. Cues are matched by Eos UID, then by cue number.')}</p>`,
+  t('Load notes'), async (d) => {
     if (d.querySelector('input[name="dlgMode"]:checked').value === 'replace') {
       await api('PUT', '/api/backup', j);
-      toast('All notes replaced');
+      toast(t('All notes replaced'));
       return;
     }
     const chosen = [...d.querySelectorAll('[data-spot]:checked')].map((x) => Number(x.dataset.spot));
-    if (!chosen.length) throw new Error('Tick at least one spot');
+    if (!chosen.length) throw new Error(t('Tick at least one spot'));
     const cur = await api('GET', '/api/notes');
     const cues = {};
     for (const [k, e] of Object.entries(cur.cues || {})) {
@@ -1063,7 +1082,7 @@ async function importNotes(file) {
     }
     for (const k of Object.keys(cues)) if (!Object.values(cues[k].steps).some((s) => s && s.length)) delete cues[k];
     await api('PUT', '/api/backup', { ...cur, cues });
-    toast(`Merged ${chosen.map((sp) => bookSpot(cur, sp).name).join(', ')}`);
+    toast(t('Merged {spots}', { spots: chosen.map((sp) => bookSpot(cur, sp).name).join(', ') }));
   });
   // Spot ticks only apply to merge.
   const modes = $('fileDialog').querySelectorAll('input[name="dlgMode"]');
@@ -1077,7 +1096,7 @@ async function importNotes(file) {
 // Print: mode = spot index 0..9, 'each' (one page per spot with steps) or 'all' (every spot on one sheet).
 function parsePrintMode(v) { return v === 'all' || v === 'each' ? v : Number(v); }
 function printOptionsHtml() {
-  return `<option value="all">All spots on one sheet</option><option value="each">Every spot – one page each</option>`
+  return `<option value="all">${t('All spots on one sheet')}</option><option value="each">${t('Every spot – one page each')}</option>`
     + Array.from({ length: SPOTS }, (_, i) => `<option value="${i}">${esc(spotInfo(i).name)}${spotInfo(i).op ? ' – ' + esc(spotInfo(i).op) : ''}</option>`).join('');
 }
 function printStepsHtml(steps) {
@@ -1087,17 +1106,17 @@ function printStepsHtml(steps) {
 function printHeadHtml(title, sub) {
   const show = (S.live && S.live.show) || '';
   return `<header class="ps-head"><div class="ps-title">${title}</div>
-    <div class="ps-sub">${sub ? sub + ' · ' : ''}${show ? 'Show ' + esc(show) + ' · ' : ''}Cue list ${esc(S.list)} · printed ${esc(new Date().toLocaleString())}</div></header>`;
+    <div class="ps-sub">${sub ? sub + ' · ' : ''}${show ? t('Show') + ' ' + esc(show) + ' · ' : ''}${t('Cue list')} ${esc(S.list)} · ${t('printed')} ${esc(new Date().toLocaleString(LANG))}</div></header>`;
 }
 function cueCellHtml(c) {
-  return `<td class="ps-cue">${esc(c.number)}</td><td class="ps-label">${esc(c.label)}${c.inList ? '' : ' <span class="ps-meta">(not in cue list)</span>'}</td>`;
+  return `<td class="ps-cue">${esc(c.number)}</td><td class="ps-label">${esc(c.label)}${c.inList ? '' : ` <span class="ps-meta">(${t('not in cue list')})</span>`}</td>`;
 }
 function spotSheetHtml(sp) {
   const s = spotInfo(sp);
   const keys = orderedNoteKeys().filter((k) => stepsFor(k, sp).length);
   const rows = keys.map((k) => `<tr>${cueCellHtml(noteCueInfo(S.notes, k))}<td>${printStepsHtml(stepsFor(k, sp))}</td></tr>`).join('');
-  return `<section class="sheet">${printHeadHtml(`<span class="ps-swatch" style="background:${esc(s.color)}"></span>${esc(s.name)}`, s.op ? 'Operator ' + esc(s.op) : '')}
-    ${rows ? `<table class="ps-table"><thead><tr><th>Cue</th><th>Label</th><th>Steps</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>No steps for this spot.</p>'}</section>`;
+  return `<section class="sheet">${printHeadHtml(`<span class="ps-swatch" style="background:${esc(s.color)}"></span>${esc(s.name)}`, s.op ? t('Operator') + ' ' + esc(s.op) : '')}
+    ${rows ? `<table class="ps-table"><thead><tr><th>${t('Cue')}</th><th>${t('Label')}</th><th>${t('Steps')}</th></tr></thead><tbody>${rows}</tbody></table>` : `<p>${t('No steps for this spot.')}</p>`}</section>`;
 }
 function allSheetHtml() {
   const keys = orderedNoteKeys().filter((k) => spotsWithNotes(k).length);
@@ -1107,8 +1126,8 @@ function allSheetHtml() {
       <td class="ps-spot"><span class="ps-swatch" style="background:${esc(spotInfo(sp).color)}"></span>${esc(spotInfo(sp).name)}</td>
       <td>${printStepsHtml(stepsFor(k, sp))}</td></tr>`).join('')}</tbody>`;
   }).join('');
-  return `<section class="sheet">${printHeadHtml('Follow spots – all cues', '')}
-    ${body ? `<table class="ps-table ps-all"><thead><tr><th>Cue</th><th>Label</th><th>Spot</th><th>Steps</th></tr></thead>${body}</table>` : '<p>No steps yet.</p>'}</section>`;
+  return `<section class="sheet">${printHeadHtml(t('Follow spots – all cues'), '')}
+    ${body ? `<table class="ps-table ps-all"><thead><tr><th>${t('Cue')}</th><th>${t('Label')}</th><th>${t('Spot')}</th><th>${t('Steps')}</th></tr></thead>${body}</table>` : `<p>${t('No steps yet.')}</p>`}</section>`;
 }
 function printHtml(mode) {
   if (mode === 'all') return allSheetHtml();
@@ -1127,10 +1146,28 @@ function renderPrintLink() {
   if (S.printMode !== null) $('print').innerHTML = printHtml(S.printMode);
 }
 
+// ---- Language --------------------------------------------------------------
+
+// Per device: re-renders everything in the new language, keeping unsaved Setup and Edit input.
+function setLang(lang) {
+  const keepSetup = S.view === 'setup' && S.setupDirty && $('eosIp');
+  if (keepSetup) S.config = readSetup();
+  saveLang(lang);
+  applyStaticI18n();
+  if (S.live) renderStatus(false);
+  renderSpotSelect();
+  renderCueList();
+  S.followSig = '';
+  renderFollow();
+  renderEdit();
+  updateWakeBtn();
+  if (S.view === 'setup') { renderSetup(); S.setupDirty = !!keepSetup; }
+}
+
 // ---- Navigation ------------------------------------------------------------
 
 function setView(view, push = true) {
-  if (S.view === 'edit' && view !== 'edit' && S.edit.dirty) saveDraft().catch((e) => toast(`Not saved: ${e.message}`, true));
+  if (S.view === 'edit' && view !== 'edit' && S.edit.dirty) saveDraft().catch((e) => toast(t('Not saved: {err}', { err: e.message }), true));
   S.view = view;
   document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
@@ -1177,6 +1214,8 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('beforeunload', (e) => { if (S.edit.dirty) { e.preventDefault(); e.returnValue = ''; } });
 setInterval(refreshStatus, 5000);
 
+applyStaticI18n();
+updateWakeBtn();
 renderSpotSelect();
 setView(readHash(), false);
 connectEvents();

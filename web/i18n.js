@@ -1,0 +1,237 @@
+'use strict';
+
+// UI languages. The key is the English text; each entry gives [German, French].
+// Missing entries fall back to English. {name} placeholders are filled by t(key, vars).
+// Step badges (IN / OUT / CHANGE / NOTE) and ON / OFF stay English on purpose.
+// The language is chosen per device (Setup › Language) and defaults to the browser language.
+
+const LANGS = [['en', 'English'], ['de', 'Deutsch'], ['fr', 'Français']];
+
+const TR = {
+  // Top bar / tabs
+  'Mode': ['Modus', 'Mode'],
+  'Show': ['Show', 'Show'],
+  'Follow': ['Verfolger', 'Poursuite'],
+  'Edit': ['Bearbeiten', 'Édition'],
+  'Setup': ['Setup', 'Réglages'],
+  'Connecting…': ['Verbinde…', 'Connexion…'],
+  'Bridge offline': ['Bridge offline', 'Bridge hors ligne'],
+  'Eos online': ['Eos online', 'Eos en ligne'],
+  'Connecting to Eos…': ['Verbinde mit Eos…', 'Connexion à Eos…'],
+  'Set the console IP in Setup': ['Pult-IP im Setup eintragen', 'Indiquer l’IP de la console dans Réglages'],
+  'Loading {what} failed: {err}': ['Laden ({what}) fehlgeschlagen: {err}', 'Échec du chargement ({what}) : {err}'],
+
+  // Show
+  'Cue List {n}': ['Cueliste {n}', 'Liste de cues {n}'],
+  '{n} cues': ['{n} Cues', '{n} cues'],
+  'Follow cues': ['Verfolger-Schritte', 'Étapes poursuites'],
+  'Loading cues…': ['Lade Cues…', 'Chargement des cues…'],
+  'No cues in this list.': ['Keine Cues in dieser Liste.', 'Aucune cue dans cette liste.'],
+  'Waiting for Eos…': ['Warte auf Eos…', 'En attente d’Eos…'],
+  'Follow spots with notes': ['Verfolger mit Schritten', 'Poursuites avec étapes'],
+  'Next': ['Nächste', 'Suivante'],
+  'Channels': ['Kanäle', 'Circuits'],
+  'no sACN': ['kein sACN', 'pas de sACN'],
+  'Follow active cue': ['Aktiver Cue folgen', 'Suivre la cue active'],
+
+  // Follow
+  'Follow spot': ['Verfolger', 'Poursuite'],
+  'Keep screen on': ['Bildschirm anlassen', 'Garder l’écran allumé'],
+  'Screen stays on ✓': ['Bildschirm bleibt an ✓', 'Écran reste allumé ✓'],
+  'Print': ['Drucken', 'Imprimer'],
+  'Overview – all spots': ['Übersicht – alle Verfolger', 'Vue d’ensemble – toutes les poursuites'],
+  'No action in this cue': ['Keine Aktion in diesem Cue', 'Aucune action dans cette cue'],
+  'Standby': ['Standby', 'En attente'],
+  'Cue': ['Cue', 'Cue'],
+  'No action for {spot} in this cue.': ['Keine Aktion für {spot} in diesem Cue.', 'Aucune action pour {spot} dans cette cue.'],
+  'No action for {spot} in this cue – spot stays {state}.': ['Keine Aktion für {spot} in diesem Cue – bleibt {state}.', 'Aucune action pour {spot} dans cette cue – reste {state}.'],
+  'No steps for {spot} yet – write them in Edit.': ['Noch keine Schritte für {spot} – unter „Bearbeiten“ eintragen.', 'Pas encore d’étapes pour {spot} – à saisir dans Édition.'],
+  'Not in this cue list': ['Nicht in dieser Cueliste', 'Pas dans cette liste de cues'],
+  'Active cue': ['Aktiver Cue', 'Cue active'],
+  'Back': ['Zurück', 'Retour'],
+  'Next step': ['Nächster Schritt', 'Étape suivante'],
+  'Now': ['Jetzt', 'En cours'],
+  'This browser cannot keep the screen on – change the auto-lock setting instead.': ['Dieser Browser kann den Bildschirm nicht anlassen – stattdessen die automatische Sperre ändern.', 'Ce navigateur ne peut pas garder l’écran allumé – modifiez plutôt le verrouillage automatique.'],
+
+  // Edit
+  'No cues loaded yet.': ['Noch keine Cues geladen.', 'Aucune cue chargée.'],
+  'Notes for cues not in this list': ['Schritte für Cues außerhalb dieser Liste', 'Étapes pour des cues hors de cette liste'],
+  'Select a cue on the left.': ['Links einen Cue wählen.', 'Choisissez une cue à gauche.'],
+  'Drag onto a cue on the left to move all these steps': ['Auf einen Cue links ziehen, um alle diese Schritte zu verschieben', 'Glisser sur une cue à gauche pour déplacer toutes ces étapes'],
+  'Drag onto a cue on the left to move this step': ['Auf einen Cue links ziehen, um diesen Schritt zu verschieben', 'Glisser sur une cue à gauche pour déplacer cette étape'],
+  'Action': ['Aktion', 'Action'],
+  'Target / actor': ['Ziel / Darsteller', 'Cible / comédien'],
+  'Size': ['Größe', 'Taille'],
+  'Color / frame': ['Farbe / Filter', 'Couleur / gélatine'],
+  'Intensity': ['Intensität', 'Intensité'],
+  'Note': ['Notiz', 'Note'],
+  'Move step to another cue': ['Schritt in anderen Cue verschieben', 'Déplacer l’étape vers une autre cue'],
+  'Move to another cue': ['In anderen Cue verschieben', 'Déplacer vers une autre cue'],
+  'Move step up': ['Schritt nach oben', 'Monter l’étape'],
+  'Move step down': ['Schritt nach unten', 'Descendre l’étape'],
+  'Delete step': ['Schritt löschen', 'Supprimer l’étape'],
+  'No steps for {spot} in this cue yet.': ['Noch keine Schritte für {spot} in diesem Cue.', 'Pas encore d’étapes pour {spot} dans cette cue.'],
+  'Save': ['Speichern', 'Enregistrer'],
+  'Revert': ['Verwerfen', 'Annuler les modifications'],
+  'Move all to…': ['Alle verschieben nach…', 'Tout déplacer vers…'],
+  'Unsaved changes – saved automatically when you switch cue or spot': ['Nicht gespeichert – wird beim Wechsel von Cue oder Verfolger automatisch gespeichert', 'Modifications non enregistrées – enregistrées automatiquement au changement de cue ou de poursuite'],
+  'not in list': ['nicht in Liste', 'hors liste'],
+  'Move {step} to': ['{step} verschieben nach', 'Déplacer {step} vers'],
+  'Move all {n} steps of {spot} to': ['Alle {n} Schritte von {spot} verschieben nach', 'Déplacer les {n} étapes de {spot} vers'],
+  'Target cue': ['Ziel-Cue', 'Cue de destination'],
+  'Move': ['Verschieben', 'Déplacer'],
+  'Cancel': ['Abbrechen', 'Annuler'],
+  'Saved': ['Gespeichert', 'Enregistré'],
+  'Moved 1 step to cue {cue}': ['1 Schritt nach Cue {cue} verschoben', '1 étape déplacée vers la cue {cue}'],
+  'Moved {n} steps to cue {cue}': ['{n} Schritte nach Cue {cue} verschoben', '{n} étapes déplacées vers la cue {cue}'],
+  'Copied to cue {cue}, but not removed here: {err}': ['Nach Cue {cue} kopiert, aber hier nicht entfernt: {err}', 'Copiée vers la cue {cue}, mais pas supprimée ici : {err}'],
+  'Not saved: {err}': ['Nicht gespeichert: {err}', 'Non enregistré : {err}'],
+  'size': ['Größe', 'taille'],
+  'color': ['Farbe', 'couleur'],
+
+  // Setup
+  'Loading…': ['Lade…', 'Chargement…'],
+  'Loading': ['Lade', 'Chargement'],
+  'Language': ['Sprache', 'Langue'],
+  'Language of this device': ['Sprache dieses Geräts', 'Langue de cet appareil'],
+  'Console': ['Pult', 'Console'],
+  'On Eos: Setup › System › Show Control › OSC – enable OSC TCP, format 1.1 (port 3037). The bridge only <b>asks</b> Eos questions (get / subscribe / ping); it never sends commands.': [
+    'Auf Eos: Setup › System › Show Control › OSC – OSC TCP aktivieren, Format 1.1 (Port 3037). Die Bridge <b>fragt</b> Eos nur ab (get / subscribe / ping); sie sendet nie Befehle.',
+    'Sur Eos : Setup › System › Show Control › OSC – activer OSC TCP, format 1.1 (port 3037). Le bridge ne fait que <b>interroger</b> Eos (get / subscribe / ping) ; il n’envoie jamais de commandes.'],
+  'Eos IP address': ['Eos-IP-Adresse', 'Adresse IP d’Eos'],
+  'Cue list (0 = follow active list)': ['Cueliste (0 = aktiver Liste folgen)', 'Liste de cues (0 = suivre la liste active)'],
+  'Bridge network': ['Netzwerk der Bridge', 'Réseau du bridge'],
+  'Takes effect after the bridge restarts (unplug / replug power). Without DHCP or if DHCP fails, the static address is used.': [
+    'Wirkt nach einem Neustart der Bridge (Strom aus / ein). Ohne DHCP oder wenn DHCP fehlschlägt, gilt die statische Adresse.',
+    'Prend effet après le redémarrage du bridge (débrancher / rebrancher). Sans DHCP ou si DHCP échoue, l’adresse statique est utilisée.'],
+  'Use DHCP': ['DHCP verwenden', 'Utiliser DHCP'],
+  'Static IP': ['Statische IP', 'IP statique'],
+  'Subnet mask': ['Subnetzmaske', 'Masque de sous-réseau'],
+  'Gateway': ['Gateway', 'Passerelle'],
+  'Levels are read passively from sACN. The address is the channel\'s intensity (universe/address, e.g. 2/1). "Fetch addresses from Eos" fills addresses from the patch.': [
+    'Die Werte werden passiv aus sACN gelesen. Die Adresse ist die Intensität des Kanals (Universe/Adresse, z. B. 2/1). „Adressen von Eos holen“ übernimmt die Adressen aus dem Patch.',
+    'Les niveaux sont lus passivement en sACN. L’adresse est celle de l’intensité du circuit (univers/adresse, p. ex. 2/1). « Récupérer les adresses d’Eos » les reprend du patch.'],
+  'Add channels': ['Kanäle hinzufügen', 'Ajouter des circuits'],
+  '1-10, 21, 50 thru 55': ['1-10, 21, 50 thru 55', '1-10, 21, 50 thru 55'],
+  'Add': ['Hinzufügen', 'Ajouter'],
+  'Fetch addresses from Eos': ['Adressen von Eos holen', 'Récupérer les adresses d’Eos'],
+  'No channels yet.': ['Noch keine Kanäle.', 'Aucun circuit.'],
+  'Channel': ['Kanal', 'Circuit'],
+  'Label': ['Bezeichnung', 'Nom'],
+  'Address': ['Adresse', 'Adresse'],
+  '16-bit': ['16 Bit', '16 bits'],
+  'Remove channel {n}': ['Kanal {n} entfernen', 'Supprimer le circuit {n}'],
+  'Save settings': ['Einstellungen speichern', 'Enregistrer les réglages'],
+  'Follow spots': ['Verfolger', 'Poursuites'],
+  'Name': ['Name', 'Nom'],
+  'Operator': ['Bediener', 'Opérateur'],
+  'Color': ['Farbe', 'Couleur'],
+  'Save follow spots': ['Verfolger speichern', 'Enregistrer les poursuites'],
+  'Files &amp; print': ['Dateien &amp; Drucken', 'Fichiers &amp; impression'],
+  'Notes are stored on the bridge\'s SD card, one file per Eos show. Save a copy before each show. On a phone or tablet, pick the USB stick in the save / open dialog (Files app).': [
+    'Die Schritte liegen auf der SD-Karte der Bridge, eine Datei pro Eos-Show. Vor jeder Vorstellung eine Kopie sichern. Auf Handy oder Tablet im Speichern-/Öffnen-Dialog den USB-Stick wählen (App „Dateien“).',
+    'Les étapes sont enregistrées sur la carte SD du bridge, un fichier par show Eos. Faites une copie avant chaque représentation. Sur téléphone ou tablette, choisissez la clé USB dans la fenêtre enregistrer / ouvrir (app Fichiers).'],
+  'Notes': ['Schritte', 'Étapes'],
+  'Download notes': ['Schritte herunterladen', 'Télécharger les étapes'],
+  'Download CSV': ['CSV herunterladen', 'Télécharger en CSV'],
+  'Load notes file…': ['Schritte-Datei laden…', 'Charger un fichier d’étapes…'],
+  'Settings': ['Einstellungen', 'Réglages'],
+  'Console, channels and follow spots – to set up a spare bridge from the same file.': [
+    'Pult, Kanäle und Verfolger – um eine Ersatz-Bridge mit derselben Datei einzurichten.',
+    'Console, circuits et poursuites – pour configurer un bridge de secours avec le même fichier.'],
+  'Download settings': ['Einstellungen herunterladen', 'Télécharger les réglages'],
+  'Load settings file…': ['Einstellungs-Datei laden…', 'Charger un fichier de réglages…'],
+  'Print / PDF': ['Drucken / PDF', 'Imprimer / PDF'],
+  'Cue sheets with the steps. Choose "Save as PDF" in the print dialog to keep a file.': [
+    'Cue-Listen mit den Schritten. Im Druckdialog „Als PDF speichern“ wählen, um eine Datei zu behalten.',
+    'Feuilles de cues avec les étapes. Choisissez « Enregistrer au format PDF » dans la fenêtre d’impression pour garder un fichier.'],
+  'What to print': ['Was drucken', 'Quoi imprimer'],
+  'Status': ['Status', 'État'],
+  'Firmware': ['Firmware', 'Firmware'],
+  'Uptime': ['Laufzeit', 'En marche depuis'],
+  'Queries sent': ['Gesendete Abfragen', 'Requêtes envoyées'],
+  'read-only': ['nur lesend', 'lecture seule'],
+  'Refused': ['Abgelehnt', 'Refusées'],
+  'connected': ['verbunden', 'connectée'],
+  'connecting': ['verbinde', 'connexion'],
+  'disconnected': ['getrennt', 'déconnectée'],
+  'unconfigured': ['nicht eingerichtet', 'non configurée'],
+  'Saved – restart the bridge for the network change': ['Gespeichert – Bridge für die Netzwerkänderung neu starten', 'Enregistré – redémarrez le bridge pour le changement réseau'],
+  'Settings saved': ['Einstellungen gespeichert', 'Réglages enregistrés'],
+  'Asked Eos for {n} channels': ['{n} Kanäle bei Eos abgefragt', '{n} circuits demandés à Eos'],
+  'Follow spots saved': ['Verfolger gespeichert', 'Poursuites enregistrées'],
+  'Info': ['Info', 'Infos'],
+  'Built by CB-Lux and Claude.': ['Entwickelt von CB-Lux und Claude.', 'Développé par CB-Lux et Claude.'],
+  'Read-only towards Eos: the bridge only asks questions, it never sends commands.': [
+    'Nur lesend gegenüber Eos: Die Bridge stellt nur Abfragen und sendet nie Befehle.',
+    'Lecture seule vis-à-vis d’Eos : le bridge ne fait que des requêtes, il n’envoie jamais de commandes.'],
+  'Source code on GitHub': ['Quellcode auf GitHub', 'Code source sur GitHub'],
+
+  // Files dialogs
+  '{file} is not an Eos Follow settings file': ['{file} ist keine Eos-Follow-Einstellungsdatei', '{file} n’est pas un fichier de réglages Eos Follow'],
+  '{file} is not an Eos Follow notes file': ['{file} ist keine Eos-Follow-Schritte-Datei', '{file} n’est pas un fichier d’étapes Eos Follow'],
+  'Load settings': ['Einstellungen laden', 'Charger les réglages'],
+  'Eos IP': ['Eos-IP', 'IP d’Eos'],
+  'Cue list': ['Cueliste', 'Liste de cues'],
+  'follow active list': ['aktiver Liste folgen', 'suivre la liste active'],
+  'This replaces the console, channel and follow-spot settings of this bridge. Notes are not changed.': [
+    'Ersetzt die Pult-, Kanal- und Verfolger-Einstellungen dieser Bridge. Die Schritte bleiben unverändert.',
+    'Remplace les réglages console, circuits et poursuites de ce bridge. Les étapes ne changent pas.'],
+  'Also apply the network settings ({net})': ['Auch die Netzwerk-Einstellungen übernehmen ({net})', 'Appliquer aussi les réglages réseau ({net})'],
+  'static': ['statisch', 'statique'],
+  'Settings loaded': ['Einstellungen geladen', 'Réglages chargés'],
+  'Settings loaded – restart the bridge for the network change': ['Einstellungen geladen – Bridge für die Netzwerkänderung neu starten', 'Réglages chargés – redémarrez le bridge pour le changement réseau'],
+  '1 step': ['1 Schritt', '1 étape'],
+  '{n} steps': ['{n} Schritte', '{n} étapes'],
+  'Load notes': ['Schritte laden', 'Charger les étapes'],
+  '{cues} cues, {steps} steps. {inList} of these cues are in the current cue list.': [
+    '{cues} Cues, {steps} Schritte. {inList} dieser Cues sind in der aktuellen Cueliste.',
+    '{cues} cues, {steps} étapes. {inList} de ces cues sont dans la liste de cues actuelle.'],
+  'Merge – take only the spots ticked below, keep the others': ['Zusammenführen – nur die unten angehakten Verfolger übernehmen, die anderen behalten', 'Fusionner – reprendre seulement les poursuites cochées, garder les autres'],
+  'Replace all notes of the current show (and the spot names)': ['Alle Schritte der aktuellen Show ersetzen (und die Verfolger-Namen)', 'Remplacer toutes les étapes du show actuel (et les noms des poursuites)'],
+  'Merge: each ticked spot is replaced by its steps from the file. Cues are matched by Eos UID, then by cue number.': [
+    'Zusammenführen: Jeder angehakte Verfolger erhält seine Schritte aus der Datei. Cues werden über die Eos-UID, dann über die Cue-Nummer zugeordnet.',
+    'Fusionner : chaque poursuite cochée reçoit ses étapes du fichier. Les cues sont associées par UID Eos, puis par numéro.'],
+  'All notes replaced': ['Alle Schritte ersetzt', 'Toutes les étapes remplacées'],
+  'Tick at least one spot': ['Mindestens einen Verfolger anhaken', 'Cochez au moins une poursuite'],
+  'Merged {spots}': ['Zusammengeführt: {spots}', 'Fusionné : {spots}'],
+
+  // Print
+  'All spots on one sheet': ['Alle Verfolger auf einem Blatt', 'Toutes les poursuites sur une feuille'],
+  'Every spot – one page each': ['Jeder Verfolger – je eine Seite', 'Chaque poursuite – une page chacune'],
+  'printed': ['gedruckt', 'imprimé le'],
+  'not in cue list': ['nicht in der Cueliste', 'hors liste de cues'],
+  'Steps': ['Schritte', 'Étapes'],
+  'Spot': ['Verfolger', 'Poursuite'],
+  'No steps for this spot.': ['Keine Schritte für diesen Verfolger.', 'Aucune étape pour cette poursuite.'],
+  'No steps yet.': ['Noch keine Schritte.', 'Pas encore d’étapes.'],
+  'Follow spots – all cues': ['Verfolger – alle Cues', 'Poursuites – toutes les cues'],
+};
+
+function loadLang() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('eosfollow.lang')); } catch { /* private mode */ }
+  if (LANGS.some(([v]) => v === saved)) return saved;
+  const nav = String(navigator.language || 'en').slice(0, 2).toLowerCase();
+  return LANGS.some(([v]) => v === nav) ? nav : 'en';
+}
+let LANG = loadLang();
+
+function saveLang(lang) {
+  LANG = LANGS.some(([v]) => v === lang) ? lang : 'en';
+  try { localStorage.setItem('eosfollow.lang', JSON.stringify(LANG)); } catch { /* private mode */ }
+}
+
+function t(key, vars) {
+  const i = LANG === 'de' ? 0 : LANG === 'fr' ? 1 : -1;
+  let s = (i >= 0 && TR[key] && TR[key][i]) || key;
+  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  return s;
+}
+
+// Static text in index.html: data-i18n holds the English text, data-i18n-aria the English aria-label.
+function applyStaticI18n() {
+  document.documentElement.lang = LANG;
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
+}

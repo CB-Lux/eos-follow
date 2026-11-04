@@ -64,6 +64,8 @@ CI (`.github/workflows/build.yml`, ubuntu) runs the tests and both builds. It pu
 - **`web/`** is plain HTML/CSS/JS with no build step. It gets live state from `GET /events` (SSE events
   `live`, `levels`, and `cues`/`notes`/`config` version bumps that trigger refetches) and uses the REST API
   in `docs/api.md`. Deep links: `#show`, `#follow/<1-10|all>`, `#edit`, `#setup`.
+  UI text is translated with `t('English text')` from `web/i18n.js` (English text = key, `[de, fr]`
+  per entry); add the German and French for every new UI string. The language is per device (localStorage).
 
 Key behaviors:
 - **Cue keys.** Notes are keyed by the Eos cue **UID**, falling back to `"list/number"`, so they survive

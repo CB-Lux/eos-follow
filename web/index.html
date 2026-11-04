@@ -11,13 +11,13 @@
 </head>
 <body>
 <header class="topbar">
-  <div class="status" aria-live="polite"><span class="dot" id="eosDot"></span><span id="eosText">Connecting…</span></div>
+  <div class="status" aria-live="polite"><span class="dot" id="eosDot"></span><span id="eosText" data-i18n="Connecting…">Connecting…</span></div>
   <div class="show-name" id="showName">Eos Follow</div>
-  <nav class="tabs" role="tablist" aria-label="Mode">
-    <button role="tab" data-view="show" aria-selected="true">Show</button>
-    <button role="tab" data-view="follow" aria-selected="false">Follow</button>
-    <button role="tab" data-view="edit" aria-selected="false">Edit</button>
-    <button role="tab" data-view="setup" aria-selected="false">Setup</button>
+  <nav class="tabs" role="tablist" aria-label="Mode" data-i18n-aria="Mode">
+    <button role="tab" data-view="show" aria-selected="true" data-i18n="Show">Show</button>
+    <button role="tab" data-view="follow" aria-selected="false" data-i18n="Follow">Follow</button>
+    <button role="tab" data-view="edit" aria-selected="false" data-i18n="Edit">Edit</button>
+    <button role="tab" data-view="setup" aria-selected="false" data-i18n="Setup">Setup</button>
   </nav>
 </header>
 
@@ -29,7 +29,7 @@
         <div class="pane-head">
           <div class="row"><span class="pane-title" id="listTitle">Cue List</span>
             <span class="row-end"><span class="muted" id="cueCount"></span>
-            <button class="btn small toggle" id="fsToggle" type="button" aria-pressed="false">Follow cues</button></span></div>
+            <button class="btn small toggle" id="fsToggle" type="button" aria-pressed="false" data-i18n="Follow cues">Follow cues</button></span></div>
           <div class="now-line" id="activeText"></div>
           <div class="next-line" id="pendingText"></div>
         </div>
@@ -37,11 +37,11 @@
         <div class="empty hidden" id="cueEmpty"></div>
       </div>
       <aside class="chan-pane" id="chanPane">
-        <div class="pane-head"><div class="row"><span class="pane-title">Channels</span><span class="muted" id="sacnState"></span></div></div>
+        <div class="pane-head"><div class="row"><span class="pane-title" data-i18n="Channels">Channels</span><span class="muted" id="sacnState"></span></div></div>
         <div class="chan-grid" id="chanGrid"></div>
       </aside>
     </div>
-    <button class="btn primary follow-btn hidden" id="followBtn">Follow active cue</button>
+    <button class="btn primary follow-btn hidden" id="followBtn" data-i18n="Follow active cue">Follow active cue</button>
   </section>
 
   <!-- Follow: big panel for one follow-spot operator -->
@@ -49,11 +49,11 @@
     <div class="follow-wrap">
       <div class="follow-top">
         <div class="field">
-          <label for="spotSelect">Follow spot</label>
+          <label for="spotSelect" data-i18n="Follow spot">Follow spot</label>
           <select id="spotSelect"></select>
         </div>
         <button class="btn" id="wakeBtn" type="button">Keep screen on</button>
-        <button class="btn" id="followPrint" type="button">Print</button>
+        <button class="btn" id="followPrint" type="button" data-i18n="Print">Print</button>
       </div>
       <div id="followPanel"></div>
     </div>
@@ -77,6 +77,7 @@
 <dialog id="fileDialog" aria-labelledby="dlgTitle"></dialog>
 <!-- Filled just before printing; only visible on paper / PDF -->
 <div id="print"></div>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
