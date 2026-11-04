@@ -309,3 +309,4 @@ dialog#fileDialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 /* ---- Setup › Info --------------------------------------------------------- */
 .section.info .info-name { color: var(--text); font-size: 18px; font-weight: 700; }
 .section.info .info-name .mono { color: var(--muted); font-size: 14px; font-weight: 400; margin-left: 6px; }
+.section.info .info-link { color: var(--text); }

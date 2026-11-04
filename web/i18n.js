@@ -166,6 +166,7 @@ const TR = {
     'Nur lesend gegenüber Eos: Die Bridge stellt nur Abfragen und sendet nie Befehle.',
     'Lecture seule vis-à-vis d’Eos : le bridge ne fait que des requêtes, il n’envoie jamais de commandes.'],
   'Source code on GitHub': ['Quellcode auf GitHub', 'Code source sur GitHub'],
+  'Contact: {email}': ['Kontakt: {email}', 'Contact : {email}'],
 
   // Files dialogs
   '{file} is not an Eos Follow settings file': ['{file} ist keine Eos-Follow-Einstellungsdatei', '{file} n’est pas un fichier de réglages Eos Follow'],

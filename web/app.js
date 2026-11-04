@@ -7,6 +7,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SPOTS = 10;
 const REPO_URL = 'https://github.com/CB-Lux/eos-follow';
+const SITE_URL = 'https://cb-lux.com';
+const CONTACT_EMAIL = 'c.bergerard@cb-lux.com';
 const ACTIONS = [['in', 'IN'], ['out', 'OUT'], ['change', 'CHANGE'], ['note', 'NOTE']];
 
 const prefs = {
@@ -822,7 +824,11 @@ function renderSetup() {
       <p class="info-name">Eos Follow <span class="mono" id="infoVersion"></span></p>
       <p>${t('Built by CB-Lux and Claude.')}</p>
       <p>${t('Read-only towards Eos: the bridge only asks questions, it never sends commands.')}</p>
-      <div class="edit-bar"><a class="btn" href="${REPO_URL}" target="_blank" rel="noopener">${t('Source code on GitHub')} ↗</a></div>
+      <p>${t('Contact: {email}', { email: `<a class="info-link" href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>` })}</p>
+      <div class="edit-bar">
+        <a class="btn" href="${SITE_URL}" target="_blank" rel="noopener">cb-lux.com ↗</a>
+        <a class="btn" href="${REPO_URL}" target="_blank" rel="noopener">${t('Source code on GitHub')} ↗</a>
+      </div>
     </div>`;
 
   $('setup').querySelectorAll('input:not([type="file"])').forEach((i) => i.addEventListener('input', () => { S.setupDirty = true; }));
