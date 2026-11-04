@@ -103,4 +103,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.2.1 | 2026-10-28 | Same as v0.2 + CI fix so the release contains the firmware (v0.2 has no release files) |
 | v0.2.2 | 2026-11-04 | First Nomad test: full cue list loads (cue index read from argument 0, not the reply address) |
 | v0.2.3 | 2026-11-04 | Active cue kept when Eos sends the bare progress message; `/api/debug/osc` log of Eos messages |
-| v0.3 | 2026-11-04 | Follow steps in Show (toggle), Follow lists all the spot's cues, move steps between cues in Edit |
+| v0.3 | 2026-11-04 | Follow steps in Show (toggle), Follow lists all the spot's cues, move steps between cues in Edit (its firmware still reports 0.2.3; `latest` reports 0.3.0) |
