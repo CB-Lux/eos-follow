@@ -48,7 +48,9 @@ On connect: `live` and `levels` snapshots. Then:
 Cue **key** = Eos cue UID (stable when cues are renumbered), or `"list/number"` if Eos sent no UID.
 Channel **address** = Eos absolute address of the intensity: `(universe-1)*512 + address` (2/1 = 513).
 
-Step: `{"action":"in|out|change|note","target","size","color","intensity","text"}` (all but action optional, max 200 chars).
+Step: `{"action":"in|out|change|note","target","size","color","intensity","text","when":"go|cue"}` (all but action optional, max 200 chars).
+`when`: `go` = happens with the Eos GO, `cue` = later within the cue (operator's own timing). Missing: the first step
+of a cue counts as `go`, later steps as `cue`. Label only, the operator still steps with Next.
 
 Notes book (`/shows/<show>.json` on the SD card):
 ```json

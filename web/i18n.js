@@ -38,7 +38,6 @@ const TR = {
   'Follow spot': ['Verfolger', 'Poursuite'],
   'Keep screen on': ['Bildschirm anlassen', 'Garder l’écran allumé'],
   'Screen stays on ✓': ['Bildschirm bleibt an ✓', 'Écran reste allumé ✓'],
-  'Print': ['Drucken', 'Imprimer'],
   'Overview – all spots': ['Übersicht – alle Verfolger', 'Vue d’ensemble – toutes les poursuites'],
   'No action in this cue': ['Keine Aktion in diesem Cue', 'Aucune action dans cette cue'],
   'Standby': ['Standby', 'En attente'],
@@ -166,6 +165,10 @@ const TR = {
     'Nur lesend gegenüber Eos: Die Bridge stellt nur Abfragen und sendet nie Befehle.',
     'Lecture seule vis-à-vis d’Eos : le bridge ne fait que des requêtes, il n’envoie jamais de commandes.'],
   'Source code on GitHub': ['Quellcode auf GitHub', 'Code source sur GitHub'],
+  'With GO': ['Mit GO', 'Avec le GO'],
+  'in cue': ['im Cue', 'dans la cue'],
+  'GO / in cue': ['GO / im Cue', 'GO / dans la cue'],
+  'Details to print': ['Zu druckende Details', 'Détails à imprimer'],
   'Contact: {email}': ['Kontakt: {email}', 'Contact : {email}'],
 
   // Files dialogs

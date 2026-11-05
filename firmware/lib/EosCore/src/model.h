@@ -41,6 +41,7 @@ struct Config {
 struct Step {
   std::string action;  // "in", "out", "change", "note"
   std::string target, size, color, intensity, text;
+  std::string when;    // "go" (with the Eos GO), "cue" (later within the cue) or empty (UI default by position)
 };
 
 struct Spot {

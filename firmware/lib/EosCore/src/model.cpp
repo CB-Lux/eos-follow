@@ -36,6 +36,8 @@ void readSteps(JsonArrayConst arr, std::vector<Step> &out) {
     s.color = text(v["color"]);
     s.intensity = text(v["intensity"]);
     s.text = text(v["text"]);
+    s.when = text(v["when"], 3);
+    if (s.when != "go" && s.when != "cue") s.when.clear();
     out.push_back(std::move(s));
   }
 }
@@ -49,6 +51,7 @@ void writeSteps(JsonArray arr, const std::vector<Step> &steps) {
     if (!s.color.empty()) o["color"] = s.color;
     if (!s.intensity.empty()) o["intensity"] = s.intensity;
     if (!s.text.empty()) o["text"] = s.text;
+    if (!s.when.empty()) o["when"] = s.when;
   }
 }
 

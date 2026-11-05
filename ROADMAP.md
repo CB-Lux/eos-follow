@@ -83,6 +83,8 @@ Setup: Eos OSC enabled, TCP format 1.1 (port 3037); sACN output on.
   IN/OUT/CHANGE/NOTE and ON/OFF stay English. Setup › Info: version, credits, GitHub link (v0.5), cb-lux.com + contact email (v0.5.1)
 - [ ] Make the GitHub repo `CB-Lux/eos-follow` public so the Info link works for everyone (now private → 404)
 - [ ] Have a native speaker check the German and French texts on site
+- [x] Per step "With GO" tick box in Edit: GO / IN CUE tag in Show, Follow, print and CSV (label only) (v0.6)
+- [x] Print only in Setup, with a choice of details (GO / in cue, size, colour, intensity, note) (v0.6)
 - [ ] Copy steps from another cue / spot; templates ("IN on X")
 - [x] Print / PDF cue sheets: one spot, every spot one page each, or all spots on one sheet (Setup and Follow) (v0.4)
 - [x] Files: notes as CSV, settings file (console, channels, spots) to set up a spare bridge, load a notes file
@@ -114,3 +116,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.4 | 2026-11-04 | Files & print: print / PDF cue sheets per spot, CSV export, settings file, load notes with merge per spot |
 | v0.5 | 2026-11-04 | UI in English / German / French (per device), Setup › Info with GitHub link and credits, phone tabs fit longer names |
 | v0.5.1 | 2026-11-04 | Setup › Info: link to cb-lux.com and contact email |
+| v0.6 | 2026-11-05 | Steps marked "with GO" or "in cue" (Edit tick box, tags in Show / Follow / print / CSV); print details choice; Print button only in Setup |

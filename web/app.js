@@ -79,10 +79,21 @@ function cueTitle(key, fallbackNumber) {
 }
 function actionLabel(a) { return (ACTIONS.find((x) => x[0] === a) || ['note', 'NOTE'])[1]; }
 function stepMain(s) { return s.target || s.text || actionLabel(s.action); }
-function stepMeta(s) {
-  return [s.size && `${t('size')} ${s.size}`, s.color && `${t('color')} ${s.color}`, s.intensity && `@ ${s.intensity}`, s.target && s.text]
+// d: which details to include (print can leave some out); all by default.
+const ALL_DETAILS = { when: true, size: true, color: true, intensity: true, text: true };
+function stepMeta(s, d = ALL_DETAILS) {
+  return [d.size && s.size && `${t('size')} ${s.size}`, d.color && s.color && `${t('color')} ${s.color}`,
+    d.intensity && s.intensity && `@ ${s.intensity}`, d.text && s.target && s.text]
     .filter(Boolean).join(' · ');
 }
+// 'go' = with the Eos GO, 'cue' = later within the cue. Not set: the first step is 'go', later ones 'cue'.
+function stepWhen(steps, i) {
+  const w = steps[i] && steps[i].when;
+  return w === 'go' || w === 'cue' ? w : i === 0 ? 'go' : 'cue';
+}
+function whenTag(w, cls = 'when') { return `<span class="${cls} w-${w}">${w === 'go' ? 'GO' : esc(t('in cue'))}</span>`; }
+// Same steps with 'when' written out, so moving or reordering them keeps their meaning.
+function fixWhen(steps) { return steps.map((s, i) => ({ ...s, when: stepWhen(steps, i) })); }
 function addrToText(a) { return a > 0 ? `${Math.floor((a - 1) / 512) + 1}/${((a - 1) % 512) + 1}` : ''; }
 function textToAddr(t) {
   t = String(t || '').trim();
@@ -186,7 +197,7 @@ function cueStepsHtml(key) {
   return `<div class="cue-steps">${spots.map((i) => {
     const s = spotInfo(i);
     return `<div class="cs-row"><span class="spot-chip" style="background:${esc(s.color)}"></span><span class="who">${esc(s.name)}</span>
-      ${stepsFor(key, i).map((st) => `<span class="cs-step"><span class="act ${esc(st.action)}">${actionLabel(st.action)}</span>${esc(stepMain(st))}</span>`).join('')}</div>`;
+      ${stepsFor(key, i).map((st, k, all) => `<span class="cs-step">${whenTag(stepWhen(all, k))}<span class="act ${esc(st.action)}">${actionLabel(st.action)}</span>${esc(stepMain(st))}</span>`).join('')}</div>`;
   }).join('')}</div>`;
 }
 
@@ -306,6 +317,7 @@ function stepsHtml(steps, current, compact) {
   return `<ol class="steps">${steps.map((s, i) => `
     <li class="step ${current === undefined ? '' : i < current ? 'done' : i === current ? 'current' : ''}">
       <span class="act ${esc(s.action)}">${actionLabel(s.action)}</span>
+      ${whenTag(stepWhen(steps, i))}
       <div class="what"><div class="main">${esc(stepMain(s))}</div>${!compact && stepMeta(s) ? `<div class="meta">${esc(stepMeta(s))}</div>` : ''}</div>
     </li>`).join('')}</ol>`;
 }
@@ -329,7 +341,7 @@ function renderFollow() {
         <div class="top"><span class="spot-chip" style="background:${esc(s.color)}"></span>${esc(s.name)}
           <span class="onoff ${st.on ? 'on' : 'off'}" style="margin-left:auto">${st.on ? 'ON' : 'OFF'}</span></div>
         ${s.op ? `<div class="muted">${esc(s.op)}</div>` : ''}
-        <div>${cur ? `<span class="act ${esc(cur.action)}" style="padding:2px 6px;border-radius:4px;font:700 12px var(--mono)">${actionLabel(cur.action)}</span> ${esc(stepMain(cur))} <span class="muted">(${st.step + 1}/${steps.length})</span>` : `<span class="muted">${t('No action in this cue')}</span>`}</div>
+        <div>${cur ? `${whenTag(stepWhen(steps, st.step))} <span class="act ${esc(cur.action)}" style="padding:2px 6px;border-radius:4px;font:700 12px var(--mono)">${actionLabel(cur.action)}</span> ${esc(stepMain(cur))} <span class="muted">(${st.step + 1}/${steps.length})</span>` : `<span class="muted">${t('No action in this cue')}</span>`}</div>
         ${next ? `<div class="muted">${t('Standby')}: ${actionLabel(next.action)} ${esc(stepMain(next))}</div>` : ''}
       </div>`;
     }).join('')}</div>`;
@@ -555,6 +567,7 @@ function renderEditMain() {
       <div class="field"><label for="n${i}">${t('Intensity')}</label><input type="text" id="n${i}" data-f="intensity" value="${esc(s.intensity)}" maxlength="200"></div>
       <div class="field text"><label for="x${i}">${t('Note')}</label><input type="text" id="x${i}" data-f="text" value="${esc(s.text)}" maxlength="200"></div>
       <div class="tools">
+        <label class="check when-check"><input type="checkbox" data-when ${stepWhen(S.edit.draft, i) === 'go' ? 'checked' : ''}> ${t('With GO')}</label>
         <span class="icon-btn drag-handle" draggable="true" title="${t('Drag onto a cue on the left to move this step')}" aria-hidden="true">⠿</span>
         <button class="icon-btn" data-op="move" aria-label="${t('Move step to another cue')}" title="${t('Move to another cue')}">⇢</button>
         <button class="icon-btn" data-op="up" aria-label="${t('Move step up')}" ${i === 0 ? 'disabled' : ''}>↑</button>
@@ -581,7 +594,8 @@ function renderEditMain() {
   main.querySelectorAll('.spot-tabs button').forEach((b) => { b.onclick = () => selectEdit(S.edit.key, Number(b.dataset.spot)); });
   main.querySelectorAll('[data-add]').forEach((b) => {
     b.onclick = () => {
-      S.edit.draft.push({ action: b.dataset.add });
+      S.edit.draft = fixWhen(S.edit.draft);
+      S.edit.draft.push({ action: b.dataset.add, when: S.edit.draft.length ? 'cue' : 'go' });
       markDirty(true);
       const last = main.querySelectorAll('.step-edit');
       const input = last.length && last[last.length - 1].querySelector('[data-f="target"]');
@@ -596,8 +610,14 @@ function renderEditMain() {
         markDirty(false);
       });
     });
+    row.querySelector('[data-when]').onchange = (e) => {
+      S.edit.draft = fixWhen(S.edit.draft);
+      S.edit.draft[i].when = e.target.checked ? 'go' : 'cue';
+      markDirty(false);
+    };
     row.querySelectorAll('[data-op]').forEach((b) => {
       b.onclick = () => {
+        if (b.dataset.op !== 'move') S.edit.draft = fixWhen(S.edit.draft);
         const d = S.edit.draft;
         if (b.dataset.op === 'move') { S.edit.moving = i; renderEditMain(); return; }
         if (b.dataset.op === 'del') d.splice(i, 1);
@@ -697,7 +717,7 @@ async function moveSteps(what, toKey) {
   const fromKey = S.edit.key, spot = S.edit.spot;
   if (!toKey || toKey === fromKey) return;
   if (S.edit.dirty) await saveDraft();
-  const rest = stepsFor(fromKey, spot).slice();
+  const rest = fixWhen(stepsFor(fromKey, spot));
   const moved = what === 'all' ? rest.splice(0) : rest.splice(what, 1);
   if (!moved.length) return;
   const to = cueTitle(toKey).number;
@@ -814,6 +834,10 @@ function renderSetup() {
         <select id="printWhat" aria-label="${t('What to print')}" style="flex:1 1 220px">${printOptionsHtml()}</select>
         <button class="btn" id="printBtn" type="button">${t('Print / PDF')}</button>
       </div>
+      <div class="print-details" role="group" aria-label="${t('Details to print')}">
+        <span class="muted">${t('Details to print')}:</span>
+        ${PRINT_DETAILS.map(([k, label]) => `<label class="check"><input type="checkbox" data-detail="${k}" ${printDetails()[k] ? 'checked' : ''}> ${t(label)}</label>`).join('')}
+      </div>
     </div>
     <div class="section">
       <h2>${t('Status')}</h2>
@@ -874,6 +898,9 @@ function renderSetup() {
   $('langSelect').onchange = (e) => setLang(e.target.value);
   $('printWhat').value = prefs.get('printWhat', 'all');
   $('printBtn').onclick = () => { prefs.set('printWhat', $('printWhat').value); printSheet(parsePrintMode($('printWhat').value)); };
+  $('setup').querySelectorAll('[data-detail]').forEach((c) => {
+    c.onchange = () => prefs.set('printDetails', { ...prefs.get('printDetails', {}), [c.dataset.detail]: c.checked });
+  });
   refreshStatus();
 }
 
@@ -961,12 +988,12 @@ function noteCueInfo(book, key) {
 function csvCell(v) { v = String(v ?? ''); return /[",;\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }
 async function exportCsv() {
   const book = await api('GET', '/api/notes');
-  const rows = [['list', 'cue', 'label', 'spot', 'spot name', 'step', 'action', 'target', 'size', 'color', 'intensity', 'text']];
+  const rows = [['list', 'cue', 'label', 'spot', 'spot name', 'step', 'when', 'action', 'target', 'size', 'color', 'intensity', 'text']];
   for (const key of orderedNoteKeys(book)) {
     const c = noteCueInfo(book, key);
     for (let sp = 0; sp < SPOTS; sp++) {
-      bookSteps(book, key, sp).forEach((s, i) => rows.push([c.list, c.number, c.label, sp + 1, bookSpot(book, sp).name, i + 1,
-        actionLabel(s.action), s.target, s.size, s.color, s.intensity, s.text]));
+      bookSteps(book, key, sp).forEach((s, i, all) => rows.push([c.list, c.number, c.label, sp + 1, bookSpot(book, sp).name, i + 1,
+        stepWhen(all, i), actionLabel(s.action), s.target, s.size, s.color, s.intensity, s.text]));
     }
   }
   downloadFile(`${fileStamp('notes')}.csv`, 'text/csv;charset=utf-8', '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n');
@@ -1105,9 +1132,16 @@ function printOptionsHtml() {
   return `<option value="all">${t('All spots on one sheet')}</option><option value="each">${t('Every spot – one page each')}</option>`
     + Array.from({ length: SPOTS }, (_, i) => `<option value="${i}">${esc(spotInfo(i).name)}${spotInfo(i).op ? ' – ' + esc(spotInfo(i).op) : ''}</option>`).join('');
 }
+// Details chosen in Setup › Print (per device); the #print deep link prints everything.
+const PRINT_DETAILS = [['when', 'GO / in cue'], ['size', 'Size'], ['color', 'Color / frame'], ['intensity', 'Intensity'], ['text', 'Note']];
+function printDetails() {
+  if (S.printMode !== null) return ALL_DETAILS;
+  return { ...ALL_DETAILS, ...prefs.get('printDetails', {}) };
+}
 function printStepsHtml(steps) {
-  return `<ol class="ps-steps">${steps.map((s) => `<li><span class="ps-act ${esc(s.action)}">${actionLabel(s.action)}</span>
-    <span class="ps-main">${esc(stepMain(s))}</span>${stepMeta(s) ? ` <span class="ps-meta">${esc(stepMeta(s))}</span>` : ''}</li>`).join('')}</ol>`;
+  const d = printDetails();
+  return `<ol class="ps-steps">${steps.map((s, i) => `<li>${d.when ? whenTag(stepWhen(steps, i), 'ps-when') + ' ' : ''}<span class="ps-act ${esc(s.action)}">${actionLabel(s.action)}</span>
+    <span class="ps-main">${esc(stepMain(s))}</span>${stepMeta(s, d) ? ` <span class="ps-meta">${esc(stepMeta(s, d))}</span>` : ''}</li>`).join('')}</ol>`;
 }
 function printHeadHtml(title, sub) {
   const show = (S.live && S.live.show) || '';
@@ -1204,7 +1238,6 @@ $('spotSelect').onchange = (e) => {
   setView('follow');
 };
 $('wakeBtn').onclick = toggleWake;
-$('followPrint').onclick = () => printSheet(S.spot < 0 ? 'all' : S.spot);
 $('fsToggle').onclick = () => { S.showSteps = !S.showSteps; prefs.set('showSteps', S.showSteps); renderCueList(); };
 $('followBtn').onclick = () => { S.follow = true; S.lastActiveKey = null; renderLiveCue(); };
 ['wheel', 'touchmove'].forEach((ev) => window.addEventListener(ev, pauseFollow, { passive: true }));

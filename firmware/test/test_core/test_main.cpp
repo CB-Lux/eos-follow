@@ -259,7 +259,7 @@ void test_notes_round_trip_and_limits() {
   NotesBook book;
   std::string err;
   TEST_ASSERT_TRUE(book.setStepsJson("UID-10", 0,
-      R"({"list":1,"number":"10","label":"Ghost","steps":[{"action":"in","target":"Hamlet"},{"action":"out","text":"exits SL"},{"action":"bogus"}]})",
+      R"({"list":1,"number":"10","label":"Ghost","steps":[{"action":"in","target":"Hamlet","when":"go"},{"action":"out","text":"exits SL","when":"cue"},{"action":"bogus","when":"later"}]})",
       err));
   TEST_ASSERT_EQUAL(3, book.steps("UID-10", 0).size());
   TEST_ASSERT_EQUAL_STRING("note", book.steps("UID-10", 0)[2].action.c_str());
@@ -267,6 +267,9 @@ void test_notes_round_trip_and_limits() {
   TEST_ASSERT_TRUE(copy.fromJson(book.toJson(), err));
   TEST_ASSERT_EQUAL(3, copy.steps("UID-10", 0).size());
   TEST_ASSERT_EQUAL_STRING("Hamlet", copy.steps("UID-10", 0)[0].target.c_str());
+  TEST_ASSERT_EQUAL_STRING("go", copy.steps("UID-10", 0)[0].when.c_str());    // with the GO
+  TEST_ASSERT_EQUAL_STRING("cue", copy.steps("UID-10", 0)[1].when.c_str());   // within the cue
+  TEST_ASSERT_EQUAL_STRING("", copy.steps("UID-10", 0)[2].when.c_str());      // invalid value dropped
   TEST_ASSERT_EQUAL_STRING("Follow 1", copy.spots[0].name.c_str());
   TEST_ASSERT_FALSE(book.setStepsJson("UID-10", 10, R"({"steps":[]})", err));  // spot out of range
   TEST_ASSERT_FALSE(copy.fromJson("{\"cues\":{}}", err));                        // wrong format

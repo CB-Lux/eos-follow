@@ -310,3 +310,17 @@ dialog#fileDialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 .section.info .info-name { color: var(--text); font-size: 18px; font-weight: 700; }
 .section.info .info-name .mono { color: var(--muted); font-size: 14px; font-weight: 400; margin-left: 6px; }
 .section.info .info-link { color: var(--text); }
+
+/* ---- With GO / in cue tag ------------------------------------------------- */
+.when { font: 700 11px var(--mono); padding: 2px 6px; border-radius: 4px; white-space: nowrap; text-transform: uppercase; align-self: center; flex-shrink: 0; }
+.when.w-go { background: var(--go); color: #06210f; }
+.when.w-cue { border: 1px solid var(--line); color: var(--muted); }
+.step .when { font-size: 12px; }
+.when-check { margin-right: auto; font-size: 14px; min-height: 0; }
+.print-details { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; font-size: 14px; }
+.ps-when { display: none; }
+@media print {
+  .ps-when { display: inline-block; min-width: 3.6em; text-align: center; font: 700 7.5pt var(--mono); padding: 0 3px; border-radius: 3px; text-transform: uppercase; }
+  .ps-when.w-go { border: 1px solid #000; background: #bbf7d0; }
+  .ps-when.w-cue { border: 1px dashed #666; color: #444; }
+}
