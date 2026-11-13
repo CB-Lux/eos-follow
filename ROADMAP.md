@@ -2,7 +2,7 @@
 
 Status legend: `[ ]` open · `[x]` done · `[~]` in progress / partly working
 
-_Last updated: 2026-11-04_
+_Last updated: 2026-11-13_
 
 ---
 
@@ -22,6 +22,7 @@ _Last updated: 2026-11-04_
 - [x] CI on Linux: tests + firmware + PC build → Releases `latest` / `vX.Y`
 - [x] Web UI mockup (Show, Follow phone + iPad – clickable, Overview, Edit, Setup): same canvas, page "Web bridge"
 - [x] 3D-printable case (OpenSCAD, parametric): `hardware/case/` – dimensions not yet measured
+- [x] 19" 1U rack panel version (3 parts bolted together, same box): `hardware/case/eos_follow_rack_1u.scad`
 
 ## Phase 1 – Bench test with the Teensy (needs hardware)
 - [~] Buy: Teensy 4.1, Ethernet kit (soldered ✅), microSD card (not yet), USB supply, rubber feet
@@ -117,3 +118,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.5 | 2026-11-04 | UI in English / German / French (per device), Setup › Info with GitHub link and credits, phone tabs fit longer names |
 | v0.5.1 | 2026-11-04 | Setup › Info: link to cb-lux.com and contact email |
 | v0.6 | 2026-11-05 | Steps marked "with GO" or "in cue" (Edit tick box, tags in Show / Follow / print / CSV); print details choice; Print button only in Setup |
+| v0.6.1 | 2026-11-13 | 3D print: 19" 1U rack panel version of the case (3 parts, M3 bolted) |

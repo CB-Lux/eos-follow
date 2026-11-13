@@ -68,6 +68,11 @@ jack_z0 = mj_standoff + pcb_t;
 
 echo(str("Outer size: ", outer_l, " x ", outer_w, " x ", base_h + top_t, " mm"));
 
+// Read by eos_follow_rack_1u.scad (which `use`s this file).
+function case_outer() = [outer_l, outer_w, base_h, top_t];
+function case_wall() = wall;
+function case_floor() = floor_t;
+
 // ---- Helpers ------------------------------------------------------------------
 module rbox(l, w, h, r) {
   hull() for (x = [r, l - r], y = [r, w - r]) translate([x, y, 0]) cylinder(r = r, h = h);
