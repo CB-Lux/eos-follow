@@ -78,13 +78,44 @@ function cueTitle(key, fallbackNumber) {
   return { number, label };
 }
 function actionLabel(a) { return (ACTIONS.find((x) => x[0] === a) || ['note', 'NOTE'])[1]; }
-function stepMain(s) { return s.target || s.text || actionLabel(s.action); }
-// d: which details to include (print can leave some out); all by default.
+// What a follow spot can be told: who it is on, and its size, colour and intensity.
+const SPOT_PROPS = [['target', 'Actor'], ['size', 'Size'], ['color', 'Color / frame'], ['intensity', 'Intensity']];
+const SHORT_LABEL = { target: 'Actor', size: 'Size', color: 'Color', intensity: 'Intensity' };
 const ALL_DETAILS = { when: true, size: true, color: true, intensity: true, text: true };
+// CHANGE: the properties it changes, as [key, label, value] (only filled ones).
+function changes(s, d = ALL_DETAILS) {
+  return SPOT_PROPS.filter(([k]) => s[k] && (k === 'target' || d[k])).map(([k]) => [k, t(SHORT_LABEL[k]), s[k]]);
+}
+function stepMain(s) {
+  if (s.action === 'change') return changes(s).map(([, l, v]) => `${l} ${v}`).join(' · ') || s.text || actionLabel(s.action);
+  return s.target || s.text || actionLabel(s.action);
+}
+// d: which details to include (print can leave some out); all by default. Empty values are never shown.
 function stepMeta(s, d = ALL_DETAILS) {
+  if (s.action === 'change') return d.text && changes(s).length && s.text ? s.text : '';
   return [d.size && s.size && `${t('size')} ${s.size}`, d.color && s.color && `${t('color')} ${s.color}`,
     d.intensity && s.intensity && `@ ${s.intensity}`, d.text && s.target && s.text]
     .filter(Boolean).join(' · ');
+}
+// Main line of a step as HTML: a CHANGE shows only what changes, as highlighted chips.
+function stepMainHtml(s, d = ALL_DETAILS) {
+  const ch = s.action === 'change' ? changes(s, d) : [];
+  if (!ch.length) return esc(stepMain(s));
+  return ch.map(([k, l, v]) => `<span class="chg chg-${k}"><span class="k">${esc(l)}</span> ${esc(v)}</span>`).join(' ');
+}
+// State of a spot at a cue: the last value given for each property, walking the cue list in order up to this
+// cue, then this cue's steps up to 'upTo' (inclusive; Infinity = all, -1 = none).
+// Returns { target: {value, cue, here}, ... }: 'here' = set in this cue, 'cue' = number of the cue that set it.
+function spotStateAt(spot, key, upTo = Infinity) {
+  const state = {};
+  const take = (steps, cueNum, here, limit) => steps.forEach((s, i) => {
+    if (i > limit || s.action === 'note') return;
+    for (const [k] of SPOT_PROPS) if (s[k]) state[k] = { value: s[k], cue: cueNum, here, step: i };
+  });
+  const idx = S.cues.findIndex((c) => c.key === key);
+  for (let i = 0; i < idx; i++) take(stepsFor(S.cues[i].key, spot), S.cues[i].number, false, Infinity);
+  take(stepsFor(key, spot), cueTitle(key).number, true, upTo);
+  return state;
 }
 // 'go' = with the Eos GO, 'cue' = later within the cue. Not set: the first step is 'go', later ones 'cue'.
 function stepWhen(steps, i) {
@@ -199,7 +230,7 @@ function cueStepsHtml(key) {
   return `<div class="cue-steps">${spots.map((i) => {
     const s = spotInfo(i);
     return `<div class="cs-row"><span class="spot-chip" style="background:${esc(s.color)}"></span><span class="who">${esc(s.name)}</span>
-      ${stepsFor(key, i).map((st, k, all) => `<span class="cs-step">${whenTag(stepWhen(all, k))}<span class="act ${esc(st.action)}">${actionLabel(st.action)}</span>${esc(stepMain(st))}</span>`).join('')}</div>`;
+      ${stepsFor(key, i).map((st, k, all) => `<span class="cs-step">${whenTag(stepWhen(all, k))}<span class="act ${esc(st.action)}">${actionLabel(st.action)}</span>${stepMainHtml(st)}</span>`).join('')}</div>`;
   }).join('')}</div>`;
 }
 
@@ -320,7 +351,7 @@ function stepsHtml(steps, current, compact) {
     <li class="step ${current === undefined ? '' : i < current ? 'done' : i === current ? 'current' : ''}">
       <span class="act ${esc(s.action)}">${actionLabel(s.action)}</span>
       ${whenTag(stepWhen(steps, i))}
-      <div class="what"><div class="main">${esc(stepMain(s))}</div>${!compact && stepMeta(s) ? `<div class="meta">${esc(stepMeta(s))}</div>` : ''}</div>
+      <div class="what"><div class="main">${stepMainHtml(s)}</div>${!compact && stepMeta(s) ? `<div class="meta">${esc(stepMeta(s))}</div>` : ''}</div>
     </li>`).join('')}</ol>`;
 }
 
@@ -343,8 +374,8 @@ function renderFollow() {
         <div class="top"><span class="spot-chip" style="background:${esc(s.color)}"></span>${esc(s.name)}
           <span class="onoff ${st.on ? 'on' : 'off'}" style="margin-left:auto">${st.on ? 'ON' : 'OFF'}</span></div>
         ${s.op ? `<div class="muted">${esc(s.op)}</div>` : ''}
-        <div>${cur ? `${whenTag(stepWhen(steps, st.step))} <span class="act ${esc(cur.action)}" style="padding:2px 6px;border-radius:4px;font:700 12px var(--mono)">${actionLabel(cur.action)}</span> ${esc(stepMain(cur))} <span class="muted">(${st.step + 1}/${steps.length})</span>` : `<span class="muted">${t('No action in this cue')}</span>`}</div>
-        ${next ? `<div class="muted">${t('Standby')}: ${actionLabel(next.action)} ${esc(stepMain(next))}</div>` : ''}
+        <div>${cur ? `${whenTag(stepWhen(steps, st.step))} <span class="act ${esc(cur.action)}" style="padding:2px 6px;border-radius:4px;font:700 12px var(--mono)">${actionLabel(cur.action)}</span> ${stepMainHtml(cur)} <span class="muted">(${st.step + 1}/${steps.length})</span>` : `<span class="muted">${t('No action in this cue')}</span>`}</div>
+        ${next ? `<div class="muted">${t('Standby')}: ${actionLabel(next.action)} ${stepMainHtml(next)}</div>` : ''}
       </div>`;
     }).join('')}</div>`;
     return;
@@ -389,9 +420,12 @@ function buildFollowList(activeKey, pendingKey) {
       <span class="spot-name">${esc(s.name)}</span>${s.op ? `<span class="muted">${esc(s.op)}</span>` : ''}
       <span class="onoff" id="followOnOff"></span>
     </div>
-    <div class="flist">
-      ${items.map(card).join('') || `<div class="empty">${t('No steps for {spot} yet – write them in Edit.', { spot: esc(s.name) })}</div>`}
-      ${orphans.length ? `<h3 class="muted flist-sub">${t('Not in this cue list')}</h3>${orphans.map(card).join('')}` : ''}
+    <div class="follow-body">
+      <aside class="spot-state" id="spotState" aria-live="polite"></aside>
+      <div class="flist">
+        ${items.map(card).join('') || `<div class="empty">${t('No steps for {spot} yet – write them in Edit.', { spot: esc(s.name) })}</div>`}
+        ${orphans.length ? `<h3 class="muted flist-sub">${t('Not in this cue list')}</h3>${orphans.map(card).join('')}` : ''}
+      </div>
     </div>
     <div class="follow-bar">
       <button class="btn small hidden" id="followJump">${t('Active cue')}</button>
@@ -404,6 +438,9 @@ function buildFollowList(activeKey, pendingKey) {
   $('nextStep').onclick = () => stepCmd('next');
   $('prevStep').onclick = () => stepCmd('prev');
   $('followJump').onclick = () => scrollFollowActive(true);
+  panel.querySelectorAll('.fcue').forEach((c) => { c.onclick = () => openZoom(c.dataset.key); });
+  const headH = $('followHead').offsetHeight + document.querySelector('.topbar').offsetHeight;
+  $('spotState').style.setProperty('--sticky-top', `${headH + 12}px`);
   updateFollowLive();
   if (S.followScrolled !== scrollFor) {
     S.followScrolled = scrollFor;
@@ -436,11 +473,107 @@ function updateFollowLive() {
       ? t('No action for {spot} in this cue – spot stays {state}.', { spot: spotInfo(S.spot).name, state: st.on ? 'ON' : 'OFF' })
       : t('No action for {spot} in this cue.', { spot: spotInfo(S.spot).name });
   }
+  renderSpotState(activeKey, st);
+  if (S.zoomKey) renderZoom();
   const steps = stepsFor(activeKey, S.spot);
   $('prevStep').disabled = st.step === 0;
   $('nextStep').disabled = st.step >= steps.length - 1;
   document.querySelector('.follow-bar .follow-actions').classList.toggle('hidden', steps.length < 2);
   updateFollowJump();
+}
+
+// Panel left of the cue list: where the spot is now (target + intensity big, size + colour small).
+function renderSpotState(activeKey, st) {
+  const box = $('spotState');
+  if (!box) return;
+  box.classList.toggle('off', !st.on);
+  if (!st.on) { box.innerHTML = '<div class="ss-off">OFF</div>'; return; }
+  const state = spotStateAt(S.spot, activeKey, activeKey ? st.step : Infinity);
+  const val = (k) => {
+    const v = state[k];
+    if (!v) return '<span class="ss-none">–</span>';
+    const now = v.here && v.step === st.step;
+    return `<span class="${now ? 'ss-now' : ''}">${esc(v.value)}</span>`;
+  };
+  box.innerHTML = `
+    <div class="ss-big"><span class="ss-k">${t('Actor')}</span><div class="ss-v ss-target">${val('target')}</div></div>
+    <div class="ss-big"><span class="ss-k">${t('Intensity')}</span><div class="ss-v ss-int">${val('intensity')}</div></div>
+    <div class="ss-small"><span class="ss-k">${t('Size')}</span><div class="ss-v">${val('size')}</div></div>
+    <div class="ss-small"><span class="ss-k">${t('Color / frame')}</span><div class="ss-v">${val('color')}</div></div>`;
+}
+
+// ---- Cue zoom (Follow: tap a cue) --------------------------------------------
+
+function openZoom(key) {
+  S.zoomKey = key;
+  let z = $('cueZoom');
+  if (!z) {
+    z = document.createElement('div');
+    z.id = 'cueZoom';
+    z.className = 'zoom';
+    z.setAttribute('role', 'dialog');
+    z.setAttribute('aria-modal', 'true');
+    z.onclick = (e) => { if (e.target === z || e.target.closest('[data-close]')) closeZoom(); };
+    document.body.appendChild(z);
+  }
+  z.style.top = `${document.querySelector('.topbar').offsetHeight}px`;
+  z.hidden = false;
+  z.scrollTop = 0;
+  renderZoom();
+}
+
+function closeZoom() {
+  S.zoomKey = null;
+  const z = $('cueZoom');
+  if (z) z.hidden = true;
+}
+
+function renderZoom() {
+  const z = $('cueZoom');
+  const key = S.zoomKey;
+  if (!z || !key) return;
+  const l = S.live || {};
+  const isActive = l.active && l.active.key === key;
+  const isPending = !isActive && l.pending && l.pending.key === key;
+  const st = (l.spots && l.spots[S.spot]) || { step: 0, on: false };
+  const ct = cueTitle(key);
+  const c = cueByKey(key) || {};
+  const steps = stepsFor(key, S.spot);
+  const state = spotStateAt(S.spot, key, isActive ? st.step : Infinity);
+  const eos = [['Up', c.up], ['Down', c.down], ['Delay', c.delay], ['Follow time', c.follow], ['Hang', c.hang],
+    ['Mark', c.mark], ['Block', c.block], ['Scene', c.scene], ['Eos notes', c.notes]].filter(([, v]) => v);
+  const stateRow = ([k, label]) => {
+    const v = state[k];
+    return `<div class="zs ${v ? (v.here ? 'here' : 'inherited') : 'none'}"><span class="zs-k">${t(label)}</span>
+      <span class="zs-v">${v ? esc(v.value) : '–'}</span>${v && !v.here ? `<span class="zs-from">${t('from cue {cue}', { cue: esc(v.cue) })}</span>` : ''}</div>`;
+  };
+  const stepRow = (s, i) => {
+    const cls = isActive ? (i < st.step ? 'done' : i === st.step ? 'current' : '') : '';
+    const lines = SPOT_PROPS.filter(([k]) => s[k]).map(([k, label]) => `<div class="zl"><span class="zs-k">${t(label)}</span> <b class="${s.action === 'change' ? 'chg-v' : ''}">${esc(s[k])}</b></div>`);
+    if (s.text) lines.push(`<div class="zl"><span class="zs-k">${t('Note')}</span> ${esc(s.text)}</div>`);
+    return `<li class="zstep ${cls}"><div class="zstep-head">${whenTag(stepWhen(steps, i))}<span class="act ${esc(s.action)}">${actionLabel(s.action)}</span></div>
+      ${lines.join('') || `<div class="zl muted">${actionLabel(s.action)}</div>`}</li>`;
+  };
+  const others = spotsWithNotes(key).filter((i) => i !== S.spot);
+  z.innerHTML = `<div class="zoom-card ${isActive ? 'active' : isPending ? 'pending' : ''}">
+    <div class="zoom-head">
+      <span class="mono num">${t('Cue')} ${esc(ct.number)}</span><span class="label">${esc(ct.label)}</span>
+      <span class="tag">${isActive ? t('Now') : isPending ? t('Standby') : ''}</span>
+      <button class="icon-btn zoom-close" data-close aria-label="${t('Close')}">✕</button>
+    </div>
+    ${isActive ? `<div class="progress"><div style="width:${Math.round((l.active.progress || 0) * 100)}%"></div></div>` : ''}
+    ${eos.length ? `<dl class="kv zoom-eos">${eos.map(([k, v]) => `<dt>${t(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
+    <h3 class="zoom-sub"><span class="spot-chip" style="background:${esc(spotInfo(S.spot).color)}"></span>${esc(spotInfo(S.spot).name)}
+      ${isActive ? `<span class="onoff ${st.on ? 'on' : 'off'}">${st.on ? 'ON' : 'OFF'}</span>` : ''}</h3>
+    <div class="zoom-state">${SPOT_PROPS.map(stateRow).join('')}</div>
+    ${steps.length ? `<ol class="zsteps">${steps.map(stepRow).join('')}</ol>` : `<p class="muted">${t('No action for {spot} in this cue.', { spot: esc(spotInfo(S.spot).name) })}</p>`}
+    ${others.length ? `<h3 class="zoom-sub muted">${t('Other spots')}</h3><div class="cue-steps">${others.map((i) => {
+      const sp = spotInfo(i);
+      return `<div class="cs-row"><span class="spot-chip" style="background:${esc(sp.color)}"></span><span class="who">${esc(sp.name)}</span>
+        ${stepsFor(key, i).map((x, k, all) => `<span class="cs-step">${whenTag(stepWhen(all, k))}<span class="act ${esc(x.action)}">${actionLabel(x.action)}</span>${stepMainHtml(x)}</span>`).join('')}</div>`;
+    }).join('')}</div>` : ''}
+    <button class="btn zoom-back" data-close>${t('Close')}</button>
+  </div>`;
 }
 
 // Puts the active cue a little below the sticky spot header.
@@ -559,14 +692,23 @@ function renderEditMain() {
       <span class="spot-chip" style="background:${esc(spotInfo(i).color)}"></span>${esc(spotInfo(i).name)}
       ${n ? `<span class="count">${n}</span>` : ''}</button>`;
   }).join('');
+  const field = (i, k, label, value, removable) => `<div class="field${removable ? ' chg-field' : ''}"><label for="f${k}${i}">${label}</label>
+    <div class="chg-input"><input type="text" id="f${k}${i}" data-f="${k}" value="${esc(value)}" maxlength="200">${removable
+      ? `<button class="icon-btn" data-unchange="${k}" aria-label="${t('Remove')} ${label}" title="${t('Remove')}">✕</button>` : ''}</div></div>`;
+  const propFields = (s, i) => {
+    if (s.action !== 'change') return SPOT_PROPS.map(([k, l]) => field(i, k, t(k === 'target' ? 'Target / actor' : l), s[k], false)).join('');
+    // CHANGE: only the chosen properties, then a dropdown for the next one.
+    const shown = SPOT_PROPS.filter(([k]) => s[k] || (s._show || []).includes(k));
+    const left = SPOT_PROPS.filter((p) => !shown.includes(p));
+    return shown.map(([k, l]) => field(i, k, t(l), s[k], true)).join('') + (left.length ? `
+      <div class="field"><label for="w${i}">${t('What changes…')}</label><select id="w${i}" data-addprop>
+        <option value="">+ ${t('What changes…')}</option>${left.map(([k, l]) => `<option value="${k}">${t(l)}</option>`).join('')}</select></div>` : '');
+  };
   const rows = S.edit.draft.map((s, i) => `
-    <div class="step-edit" data-i="${i}">
+    <div class="step-edit${s.action === 'change' ? ' is-change' : ''}" data-i="${i}">
       <div class="field"><label for="a${i}">${t('Action')}</label><select id="a${i}" data-f="action">
         ${ACTIONS.map(([v, l]) => `<option value="${v}" ${s.action === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div class="field"><label for="t${i}">${t('Target / actor')}</label><input type="text" id="t${i}" data-f="target" value="${esc(s.target)}" maxlength="200"></div>
-      <div class="field"><label for="s${i}">${t('Size')}</label><input type="text" id="s${i}" data-f="size" value="${esc(s.size)}" maxlength="200"></div>
-      <div class="field"><label for="c${i}">${t('Color / frame')}</label><input type="text" id="c${i}" data-f="color" value="${esc(s.color)}" maxlength="200"></div>
-      <div class="field"><label for="n${i}">${t('Intensity')}</label><input type="text" id="n${i}" data-f="intensity" value="${esc(s.intensity)}" maxlength="200"></div>
+      ${propFields(s, i)}
       <div class="field text"><label for="x${i}">${t('Note')}</label><input type="text" id="x${i}" data-f="text" value="${esc(s.text)}" maxlength="200"></div>
       <div class="tools">
         <label class="check when-check"><input type="checkbox" data-when ${stepWhen(S.edit.draft, i) === 'go' ? 'checked' : ''}> ${t('With GO')}</label>
@@ -600,7 +742,7 @@ function renderEditMain() {
       S.edit.draft.push({ action: b.dataset.add, when: S.edit.draft.length ? 'cue' : 'go' });
       markDirty(true);
       const last = main.querySelectorAll('.step-edit');
-      const input = last.length && last[last.length - 1].querySelector('[data-f="target"]');
+      const input = last.length && last[last.length - 1].querySelector('[data-f="target"], [data-addprop]');
       if (input) input.focus();
     };
   });
@@ -609,8 +751,27 @@ function renderEditMain() {
     row.querySelectorAll('[data-f]').forEach((inp) => {
       inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', () => {
         S.edit.draft[i][inp.dataset.f] = inp.value;
-        markDirty(false);
+        markDirty(inp.dataset.f === 'action');  // switching to / from CHANGE changes the fields
       });
+    });
+    const add = row.querySelector('[data-addprop]');
+    if (add) add.onchange = () => {
+      const k = add.value;
+      if (!k) return;
+      const s = S.edit.draft[i];
+      s._show = [...(s._show || []), k];
+      markDirty(true);
+      const el = $(`f${k}${i}`);
+      if (el) el.focus();
+    };
+    row.querySelectorAll('[data-unchange]').forEach((b) => {
+      b.onclick = () => {
+        const s = S.edit.draft[i];
+        const k = b.dataset.unchange;
+        s[k] = '';
+        s._show = (s._show || []).filter((x) => x !== k);
+        markDirty(true);
+      };
     });
     row.querySelector('[data-when]').onchange = (e) => {
       S.edit.draft = fixWhen(S.edit.draft);
@@ -696,7 +857,7 @@ async function putSteps(key, spot, steps) {
     list: c ? S.list : (n && n.list) || S.list,
     number: c ? c.number : (n && n.number) || '',
     label: c ? c.label : (n && n.label) || '',
-    steps: steps.map((s) => Object.fromEntries(Object.entries(s).filter(([, v]) => v !== '' && v !== undefined))),
+    steps: steps.map((s) => Object.fromEntries(Object.entries(s).filter(([k, v]) => !k.startsWith('_') && v !== '' && v !== undefined))),
   };
   await api('PUT', `/api/notes/cue?key=${encodeURIComponent(key)}&spot=${spot + 1}`, body);
   // Update locally so the UI is right before the notes event arrives.
@@ -1180,7 +1341,7 @@ function printDetails() {
 function printStepsHtml(steps) {
   const d = printDetails();
   return `<ol class="ps-steps">${steps.map((s, i) => `<li>${d.when ? whenTag(stepWhen(steps, i), 'ps-when') + ' ' : ''}<span class="ps-act ${esc(s.action)}">${actionLabel(s.action)}</span>
-    <span class="ps-main">${esc(stepMain(s))}</span>${stepMeta(s, d) ? ` <span class="ps-meta">${esc(stepMeta(s, d))}</span>` : ''}</li>`).join('')}</ol>`;
+    <span class="ps-main">${stepMainHtml(s, d)}</span>${stepMeta(s, d) ? ` <span class="ps-meta">${esc(stepMeta(s, d))}</span>` : ''}</li>`).join('')}</ol>`;
 }
 function printHeadHtml(title, sub) {
   const show = (S.live && S.live.show) || '';
@@ -1247,6 +1408,7 @@ function setLang(lang) {
 
 function setView(view, push = true) {
   if (S.view === 'edit' && view !== 'edit' && S.edit.dirty) saveDraft().catch((e) => toast(t('Not saved: {err}', { err: e.message }), true));
+  if (view !== 'follow') closeZoom();
   S.view = view;
   document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
@@ -1283,6 +1445,7 @@ $('followBtn').onclick = () => { S.follow = true; S.lastActiveKey = null; render
 ['wheel', 'touchmove'].forEach((ev) => window.addEventListener(ev, pauseFollow, { passive: true }));
 window.addEventListener('scroll', updateFollowJump, { passive: true });
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && S.zoomKey) { closeZoom(); return; }
   if (S.view !== 'follow' || S.spot < 0 || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
   if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); stepCmd('next'); }
   if (e.key === 'ArrowLeft') { e.preventDefault(); stepCmd('prev'); }
