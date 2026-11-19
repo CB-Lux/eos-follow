@@ -780,7 +780,16 @@ function renderSetup() {
     <div class="section">
       <h2>${t('Console')}</h2>
       <p>${t('On Eos: Setup › System › Show Control › OSC – enable OSC TCP, format 1.1 (port 3037). The bridge only <b>asks</b> Eos questions (get / subscribe / ping); it never sends commands.')}</p>
+      <div class="edit-bar">
+        <div class="field" style="flex:1 1 220px"><label for="consoleSelect">${t('Saved consoles')}</label>
+          <select id="consoleSelect">
+            <option value="">${t('New console…')}</option>
+            ${(c.consoles || []).map((k, i) => `<option value="${i}" ${k.ip === c.eosIp && k.name === (c.eosName || k.ip) ? 'selected' : ''}>${esc(k.name || k.ip)} – ${esc(k.ip)}</option>`).join('')}
+          </select></div>
+        <button class="btn" id="consoleRemove">${t('Remove from list')}</button>
+      </div>
       <div class="grid2">
+        <div class="field"><label for="eosName">${t('Console name')}</label><input type="text" id="eosName" value="${esc(c.eosName || '')}" placeholder="${t('e.g. Main, Backup, Nomad')}" maxlength="40"></div>
         <div class="field"><label for="eosIp">${t('Eos IP address')}</label><input type="text" id="eosIp" value="${esc(c.eosIp)}" placeholder="10.101.100.101" inputmode="decimal"></div>
         <div class="field"><label for="cueListNum">${t('Cue list (0 = follow active list)')}</label><input type="number" id="cueListNum" value="${c.cueList}" min="0"></div>
       </div>
@@ -868,6 +877,21 @@ function renderSetup() {
   $('chanRows').querySelectorAll('[data-del]').forEach((b) => {
     b.onclick = () => { const cfg = readSetup(); cfg.channels.splice(Number(b.dataset.del), 1); S.config = cfg; renderSetup(); S.setupDirty = true; };
   });
+  $('consoleSelect').onchange = () => {
+    const k = (S.config.consoles || [])[Number($('consoleSelect').value)];
+    $('eosName').value = k ? k.name : '';
+    $('eosIp').value = k ? k.ip : '';
+    S.setupDirty = true;
+  };
+  $('consoleRemove').onclick = () => {
+    const i = $('consoleSelect').value;
+    if (i === '') return;
+    const cfg = readSetup();
+    cfg.consoles.splice(Number(i), 1);
+    S.config = cfg;
+    renderSetup();
+    S.setupDirty = true;
+  };
   $('saveConfig').onclick = async () => {
     try {
       const r = await api('PUT', '/api/config', readSetup());
@@ -907,6 +931,16 @@ function renderSetup() {
 function readSetup() {
   const cfg = { ...S.config };
   cfg.eosIp = $('eosIp').value.trim();
+  cfg.eosName = $('eosName').value.trim();
+  cfg.consoles = (cfg.consoles || []).map((k) => ({ ...k }));
+  const sel = $('consoleSelect').value;
+  if (cfg.eosIp) {
+    // The console in use is always kept in the list: update the selected entry, else add a new one.
+    const entry = { name: cfg.eosName || cfg.eosIp, ip: cfg.eosIp };
+    const i = sel !== '' ? Number(sel) : cfg.consoles.findIndex((k) => k.name === entry.name);
+    if (i >= 0 && i < cfg.consoles.length) cfg.consoles[i] = entry;
+    else if (cfg.consoles.length < 8) cfg.consoles.push(entry);
+  }
   cfg.cueList = Math.max(0, parseInt($('cueListNum').value, 10) || 0);
   cfg.dhcp = $('dhcp').checked;
   cfg.ip = $('ip').value.trim();
@@ -1047,7 +1081,7 @@ async function importSettings(file) {
   showDialog(t('Load settings'), `
     <p><b>${esc(file.name)}</b></p>
     <dl class="kv">
-      <dt>${t('Eos IP')}</dt><dd>${esc(c.eosIp) || '–'}</dd>
+      <dt>${t('Eos IP')}</dt><dd>${esc(c.eosName ? c.eosName + ' – ' : '')}${esc(c.eosIp) || '–'}</dd>
       <dt>${t('Cue list')}</dt><dd>${Number(c.cueList) ? esc(c.cueList) : t('follow active list')}</dd>
       <dt>${t('Channels')}</dt><dd>${(c.channels || []).length}</dd>
       <dt>${t('Follow spots')}</dt><dd>${spots ? spots.map((s) => esc(s.name)).join(', ') : '–'}</dd>

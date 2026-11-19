@@ -3,6 +3,7 @@
 
 #include <Arduino.h>
 #include <QNEthernet.h>
+#include <EEPROM.h>
 #include <SD.h>
 
 #include <memory>
@@ -21,6 +22,38 @@ namespace {
 constexpr int kMaxClients = 16;
 constexpr const char *kHostname = "eosfollow";
 
+// ---- EEPROM copy of the connection settings ------------------------------
+// The Eos IP, cue list and network settings are also kept in the Teensy's EEPROM, so the bridge
+// still comes up with them when there is no (readable) SD card. Channels stay on the SD card only.
+// Layout: "EF1" magic, 2-byte length, JSON text.
+
+constexpr int kEepromSize = E2END + 1;
+constexpr char kEepromMagic[3] = {'E', 'F', '1'};
+constexpr const char *kConfigPath = "/config.json";
+
+void eepromSaveConfig(const std::string &json) {
+  eos::Config c;
+  std::string error;
+  if (!c.fromJson(json, error)) return;
+  c.channels.clear();
+  const std::string small = c.toJson();
+  if (small.size() + 5 > static_cast<size_t>(kEepromSize)) return;
+  for (int i = 0; i < 3; ++i) EEPROM.update(i, kEepromMagic[i]);
+  EEPROM.update(3, small.size() & 0xFF);
+  EEPROM.update(4, small.size() >> 8);
+  for (size_t i = 0; i < small.size(); ++i) EEPROM.update(5 + i, small[i]);  // writes only changed bytes
+}
+
+bool eepromLoadConfig(std::string &out) {
+  for (int i = 0; i < 3; ++i)
+    if (EEPROM.read(i) != static_cast<uint8_t>(kEepromMagic[i])) return false;
+  const size_t n = EEPROM.read(3) | (EEPROM.read(4) << 8);
+  if (n == 0 || n + 5 > static_cast<size_t>(kEepromSize)) return false;
+  out.resize(n);
+  for (size_t i = 0; i < n; ++i) out[i] = static_cast<char>(EEPROM.read(5 + i));
+  return true;
+}
+
 // ---- SD card storage -----------------------------------------------------
 
 class SdStorage : public eos::Storage {
@@ -33,6 +66,21 @@ class SdStorage : public eos::Storage {
   bool ok() const { return ok_; }
 
   bool read(const std::string &path, std::string &out) override {
+    if (readSd(path, out)) return true;
+    if (path == kConfigPath && eepromLoadConfig(out)) {
+      Serial.println("Settings loaded from EEPROM (no config on SD card)");
+      return true;
+    }
+    return false;
+  }
+
+  bool write(const std::string &path, const std::string &data) override {
+    if (path == kConfigPath) eepromSaveConfig(data);
+    return writeSd(path, data);
+  }
+
+ private:
+  bool readSd(const std::string &path, std::string &out) {
     if (!ok_) return false;
     File f = SD.open(path.c_str(), FILE_READ);
     if (!f) return false;
@@ -43,7 +91,7 @@ class SdStorage : public eos::Storage {
     return true;
   }
 
-  bool write(const std::string &path, const std::string &data) override {
+  bool writeSd(const std::string &path, const std::string &data) {
     if (!ok_) return false;
     std::string tmp = path + ".tmp";
     File f = SD.open(tmp.c_str(), FILE_WRITE_BEGIN);
@@ -56,7 +104,6 @@ class SdStorage : public eos::Storage {
     return SD.rename(tmp.c_str(), path.c_str());
   }
 
- private:
   bool ok_ = false;
 };
 
@@ -294,7 +341,7 @@ void setup() {
   while (!Serial && millis() - t < 1500) {
   }
   Serial.printf("Eos Follow bridge %s\n", eos::kFirmwareVersion);
-  if (!storage.begin()) Serial.println("WARNING: no SD card – settings and notes will not be saved");
+  if (!storage.begin()) Serial.println("WARNING: no SD card – notes and channels will not be saved (Eos IP and network settings go to EEPROM)");
   bridge.begin(millis());
   startNetwork();
 }

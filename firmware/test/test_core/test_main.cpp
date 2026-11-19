@@ -319,6 +319,18 @@ void test_http_parser() {
   TEST_ASSERT_EQUAL(413, big.errorStatus());
 }
 
+void test_config_consoles() {
+  eos::Config c;
+  std::string error;
+  TEST_ASSERT_TRUE(c.fromJson(R"({"eosIp":"10.0.0.2","eosName":"Backup","consoles":[{"name":"Main","ip":"10.0.0.1"},{"name":"Backup","ip":"10.0.0.2"},{"name":"x","ip":""}]})", error));
+  TEST_ASSERT_EQUAL(2, c.consoles.size());
+  eos::Config d;
+  TEST_ASSERT_TRUE(d.fromJson(c.toJson(), error));
+  TEST_ASSERT_EQUAL_STRING("Backup", d.eosName.c_str());
+  TEST_ASSERT_EQUAL_STRING("Main", d.consoles[0].name.c_str());
+  TEST_ASSERT_EQUAL_STRING("10.0.0.2", d.consoles[1].ip.c_str());
+}
+
 // ---- Bridge end to end -----------------------------------------------------
 
 void test_bridge_flow() {
@@ -414,6 +426,7 @@ int main() {
   RUN_TEST(test_spot_tracker_in_out_in);
   RUN_TEST(test_channel_file_name);
   RUN_TEST(test_http_parser);
+  RUN_TEST(test_config_consoles);
   RUN_TEST(test_bridge_flow);
   RUN_TEST(test_bridge_patch_fetch);
   return UNITY_END();

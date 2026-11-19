@@ -2,7 +2,7 @@
 
 Status legend: `[ ]` open · `[x]` done · `[~]` in progress / partly working
 
-_Last updated: 2026-11-13_
+_Last updated: 2026-11-19_
 
 ---
 
@@ -31,6 +31,9 @@ _Last updated: 2026-11-13_
 - [x] Flash `eos-follow-teensy41.hex` with the Teensy Loader
 - [~] Serial monitor shows the IP ✅; page opens by IP ✅; `http://eosfollow.local` not yet confirmed
 - [~] DHCP works ✅; the static fallback works without DHCP
+- [ ] Static IP reported not working on the Teensy (SD card in) – needs the serial log at startup to find out why
+- [x] Eos IP + network settings also stored in EEPROM (backup when the SD card is missing / unreadable)
+- [x] Named consoles: save several (name + IP) and choose one in Setup
 - [ ] SD card: settings + notes survive a power cycle
 - [ ] Run `tools/fake_eos.py` on a laptop and point the bridge at it: cue list, GOs, levels
 - [ ] 10+ browsers connected at once (phones + laptop), all update live
@@ -119,3 +122,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.5.1 | 2026-11-04 | Setup › Info: link to cb-lux.com and contact email |
 | v0.6 | 2026-11-05 | Steps marked "with GO" or "in cue" (Edit tick box, tags in Show / Follow / print / CSV); print details choice; Print button only in Setup |
 | v0.6.1 | 2026-11-13 | 3D print: 19" 1U rack panel version of the case (3 parts, M3 bolted) |
+| v0.7 | 2026-11-19 | Named consoles (save several, choose one in Setup); Eos IP + network settings backed up in the Teensy EEPROM |

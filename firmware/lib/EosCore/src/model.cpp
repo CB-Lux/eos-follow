@@ -83,6 +83,13 @@ bool parse(JsonDocument &doc, const std::string &json, std::string &error) {
 std::string Config::toJson() const {
   JsonDocument doc;
   doc["eosIp"] = eosIp;
+  doc["eosName"] = eosName;
+  JsonArray cons = doc["consoles"].to<JsonArray>();
+  for (const auto &c : consoles) {
+    JsonObject o = cons.add<JsonObject>();
+    o["name"] = c.name;
+    o["ip"] = c.ip;
+  }
   doc["cueList"] = cueList;
   doc["dhcp"] = dhcp;
   doc["ip"] = ip;
@@ -109,6 +116,16 @@ bool Config::fromJson(const std::string &json, std::string &error) {
     return false;
   }
   if (!doc["eosIp"].isNull()) eosIp = text(doc["eosIp"], 64);
+  if (!doc["eosName"].isNull()) eosName = text(doc["eosName"], 40);
+  if (doc["consoles"].is<JsonArrayConst>()) {
+    consoles.clear();
+    for (JsonVariantConst v : doc["consoles"].as<JsonArrayConst>()) {
+      if (consoles.size() >= kMaxConsoles) break;
+      ConsoleEntry c{text(v["name"], 40), text(v["ip"], 64)};
+      if (c.ip.empty()) continue;
+      consoles.push_back(std::move(c));
+    }
+  }
   if (!doc["cueList"].isNull()) cueList = doc["cueList"].as<int>() < 0 ? 0 : doc["cueList"].as<int>();
   if (!doc["dhcp"].isNull()) dhcp = doc["dhcp"].as<bool>();
   if (!doc["ip"].isNull()) ip = text(doc["ip"], 16);

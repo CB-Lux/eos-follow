@@ -98,6 +98,11 @@ const TR = {
     'Auf Eos: Setup › System › Show Control › OSC – OSC TCP aktivieren, Format 1.1 (Port 3037). Die Bridge <b>fragt</b> Eos nur ab (get / subscribe / ping); sie sendet nie Befehle.',
     'Sur Eos : Setup › System › Show Control › OSC – activer OSC TCP, format 1.1 (port 3037). Le bridge ne fait que <b>interroger</b> Eos (get / subscribe / ping) ; il n’envoie jamais de commandes.'],
   'Eos IP address': ['Eos-IP-Adresse', 'Adresse IP d’Eos'],
+  'Saved consoles': ['Gespeicherte Pulte', 'Consoles enregistrées'],
+  'New console…': ['Neues Pult…', 'Nouvelle console…'],
+  'Remove from list': ['Aus der Liste entfernen', 'Retirer de la liste'],
+  'Console name': ['Name des Pults', 'Nom de la console'],
+  'e.g. Main, Backup, Nomad': ['z. B. Haupt, Backup, Nomad', 'p. ex. Principale, Secours, Nomad'],
   'Cue list (0 = follow active list)': ['Cueliste (0 = aktiver Liste folgen)', 'Liste de cues (0 = suivre la liste active)'],
   'Bridge network': ['Netzwerk der Bridge', 'Réseau du bridge'],
   'Takes effect after the bridge restarts (unplug / replug power). Without DHCP or if DHCP fails, the static address is used.': [

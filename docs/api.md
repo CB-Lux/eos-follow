@@ -38,7 +38,7 @@ On connect: `live` and `levels` snapshots. Then:
 | PUT | `/api/notes/cue` | `?key=<cue key>&spot=1..10`, body `{"list","number","label","steps":[step]}` | replaces that spot's steps for that cue |
 | PUT | `/api/spots` | `[{"name","op","color"}]` (up to 10) | |
 | POST | `/api/spot/next` · `/prev` · `/reset` | `?spot=1..10` | `{"step":n}` |
-| GET / PUT | `/api/config` | `{"eosIp","cueList","dhcp","ip","mask","gateway","channels":[{"channel","label","address","wide"}]}` | PUT → `{"rebootRequired":bool}` |
+| GET / PUT | `/api/config` | `{"eosIp","eosName","consoles":[{"name","ip"}],"cueList","dhcp","ip","mask","gateway","channels":[{"channel","label","address","wide"}]}` | PUT → `{"rebootRequired":bool}` |
 | POST | `/api/patch/fetch` | | asks Eos (`/eos/get/patch/<ch>`) for every configured channel's address |
 | GET | `/api/backup` | | notes file download |
 | PUT | `/api/backup` | notes file | replaces all notes of the current show |

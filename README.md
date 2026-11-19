@@ -25,7 +25,7 @@ The earlier iOS app is kept on the `ios-app` branch (tag `ios-final`).
 |---|---|
 | Teensy 4.1 | the version without PSRAM is fine |
 | Teensy 4.1 Ethernet kit (MagJack + cable) | wired Ethernet to the show network |
-| microSD card | any size, FAT32; holds settings and notes |
+| microSD card | any size, FAT32; holds settings and notes (Eos IP and network settings are also kept in the Teensy EEPROM) |
 | USB power supply (5 V) | or a PoE splitter with USB output |
 | small case | |
 

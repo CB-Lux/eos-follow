@@ -14,6 +14,7 @@ constexpr size_t kMaxText = 200;
 constexpr size_t kMaxStepsPerCue = 40;
 constexpr size_t kMaxNotedCues = 2000;
 constexpr size_t kMaxChannels = 96;
+constexpr size_t kMaxConsoles = 8;
 
 // ---- Settings (config.json) ------------------------------------------------
 
@@ -24,8 +25,14 @@ struct ChannelConfig {
   bool wide = false;   // 16-bit intensity (address = coarse, address+1 = fine)
 };
 
+struct ConsoleEntry {
+  std::string name, ip;
+};
+
 struct Config {
   std::string eosIp;
+  std::string eosName;                 // name of the console in use (may be empty)
+  std::vector<ConsoleEntry> consoles;  // saved consoles to choose from
   int cueList = 0;  // 0 = follow the list of the active cue
   bool dhcp = true;
   std::string ip = "10.101.50.50", mask = "255.255.0.0", gateway = "0.0.0.0";
