@@ -5,7 +5,7 @@
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const SPOTS = 10;
+const MAX_SPOTS = 10;  // what the bridge stores; the UI shows spotCount()
 const REPO_URL = 'https://github.com/CB-Lux/eos-follow';
 const SITE_URL = 'https://cb-lux.com';
 const CONTACT_EMAIL = 'c.bergerard@cb-lux.com';
@@ -34,19 +34,112 @@ const S = {
   followScrolled: '',                 // spot|active it last scrolled to (manual scrolling stays until the next GO)
   setupDirty: false,
   printMode: null,                    // set by the #print/... deep link
+  me: { role: 'guest', name: '' },    // who is logged in on this device (from /api/whoami)
+  zoomKey: null,                      // Follow: cue shown in the zoom
 };
 
 // ---- Helpers ---------------------------------------------------------------
 
 async function api(method, path, body) {
+  const headers = body !== undefined ? { 'Content-Type': 'application/json' } : {};
+  const token = prefs.get('token', '');
+  if (token) headers['X-Eos-Follow-Token'] = token;
   const res = await fetch(path, {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+    headers,
     body: body !== undefined ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 403 && data.error === 'not allowed') throw new Error(t('Not allowed for {user}', { user: whoLabel() }));
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
+}
+
+// ---- Users and permissions -------------------------------------------------
+// Roles: guest (read only), spot (own follow spot), lm (light manager: all spots), admin (everything).
+
+function spotCount() { return (S.live && S.live.spotCount) || MAX_SPOTS; }
+function isAdmin() { return S.me.role === 'admin'; }
+function isManager() { return S.me.role === 'admin' || S.me.role === 'lm'; }
+function loggedIn() { return S.me.role !== 'guest'; }
+function mySpot() { return S.me.role === 'spot' ? S.me.spot - 1 : -1; }
+function canEditSpot(i) { return isManager() || (S.me.role === 'spot' && mySpot() === i); }
+function whoLabel() { return loggedIn() ? (isAdmin() ? `${t('Admin')} (${S.me.name})` : S.me.name) : t('Guest'); }
+function users() { return (S.config && S.config.users) || []; }
+
+async function loadMe() {
+  const before = `${S.me.role}|${S.me.name}|${S.me.spot}`;
+  try { S.me = await api('GET', '/api/whoami'); } catch { S.me = { role: 'guest', name: '' }; }
+  if (!loggedIn() && prefs.get('token', '')) prefs.set('token', '');  // token no longer valid (user removed, password changed)
+  const changed = !S.meLoaded || before !== `${S.me.role}|${S.me.name}|${S.me.spot}`;
+  S.meLoaded = true;
+  if (changed && mySpot() >= 0) {  // a new person on this device: open their own spot
+    S.spot = mySpot();
+    prefs.set('spot', S.spot);
+    S.followSig = '';
+    if (S.edit.spot !== mySpot() && !S.edit.dirty) {
+      S.edit.spot = mySpot();
+      S.edit.draft = null;
+    }
+  }
+  if (changed) renderWho();
+  else renderSpotSelect();
+}
+
+function renderWho() {
+  const b = $('whoBtn');
+  b.textContent = loggedIn() ? (isAdmin() ? t('Admin') : S.me.name) : t('Log in');
+  b.classList.toggle('in', loggedIn());
+  document.querySelector('.tabs [data-view="edit"]').classList.toggle('hidden', !loggedIn());
+  const want = S.wantView;
+  S.wantView = null;
+  if (want === 'edit' && loggedIn()) setView('edit', false);
+  else if (S.view === 'edit' && !loggedIn()) setView('show');
+  else if (S.view) setView(S.view, false);
+}
+
+function showLogin() {
+  const list = users();
+  const spots = list.filter((u) => u.role === 'spot');
+  const lms = list.filter((u) => u.role === 'lm');
+  const btns = (arr, sub) => arr.map((u) => `<button type="button" class="btn login-user" data-user="${esc(u.name)}">${esc(u.name)}<span class="muted">${sub(u)}</span></button>`).join('');
+  showDialog(t('Who are you?'), `
+    ${loggedIn() ? `<p>${t('Logged in as {user}.', { user: `<b>${esc(whoLabel())}</b>` })}</p>` : ''}
+    ${list.length ? `<div class="login-users">${btns(spots, (u) => `${t('Follow')} ${u.spot}`)}${btns(lms, () => t('Light manager'))}</div>`
+      : `<p class="muted">${t('No users yet. The admin adds them in Setup › Users.')}</p>`}
+    <h3>${t('Admin')}</h3>
+    <div class="grid2">
+      <div class="field"><label for="loginName">${t('User name')}</label><input type="text" id="loginName" autocomplete="username" autocapitalize="off" value="${esc((S.config && S.config.adminName) || 'admin')}"></div>
+      <div class="field"><label for="loginPass">${t('Password')}</label><input type="password" id="loginPass" autocomplete="current-password"></div>
+    </div>
+    ${loggedIn() ? `<div class="edit-bar"><button type="button" class="btn" id="logoutBtn">${t('Log out')}</button></div>` : ''}`,
+  t('Log in as admin'), async (d) => {
+    const r = await api('POST', '/api/login', { admin: d.querySelector('#loginName').value.trim(), password: d.querySelector('#loginPass').value });
+    await setToken(r.token);
+  });
+  const d = document.querySelector('dialog[open]');
+  if (!d) return;
+  d.querySelectorAll('[data-user]').forEach((b) => {
+    b.onclick = async () => {
+      try {
+        const r = await api('POST', '/api/login', { user: b.dataset.user });
+        d.close();
+        await setToken(r.token);
+      } catch (e) { toast(e.message, true); }
+    };
+  });
+  d.querySelector('#loginPass').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); d.querySelector('button[value="ok"]').click(); }
+  });
+  const out = d.querySelector('#logoutBtn');
+  if (out) out.onclick = async () => { d.close(); await setToken(''); };
+}
+
+async function setToken(token) {
+  if (S.edit.dirty) { try { await saveDraft(); } catch { /* keeps the draft */ } }
+  prefs.set('token', token);
+  await loadMe();
+  toast(loggedIn() ? t('Logged in as {user}', { user: whoLabel() }) : t('Logged out'));
 }
 
 let toastTimer;
@@ -60,7 +153,11 @@ function toast(msg, isError = false) {
 }
 
 function cueByKey(key) { return S.cues.find((c) => c.key === key); }
-function spotInfo(i) { return S.notes.spots[i] || { name: `Follow ${i + 1}`, op: '', color: '#94a3b8' }; }
+function spotInfo(i) {
+  const s = S.notes.spots[i] || { name: `Follow ${i + 1}`, op: '', color: '#94a3b8' };
+  const u = users().find((x) => x.role === 'spot' && x.spot === i + 1);
+  return u && !s.op ? { ...s, op: u.name } : s;
+}
 function stepsFor(key, spot) {
   const e = key && S.notes.cues[key];
   return (e && e.steps && e.steps[String(spot + 1)]) || [];
@@ -171,7 +268,10 @@ async function loadNotes() {
 
 async function loadConfig() {
   S.config = await api('GET', '/api/config');
+  loadMe();
   renderChannels();
+  renderSpotSelect();  // operator names come from the users
+  if (S.view === 'edit' && !S.edit.dirty) renderEditMain();
   if (S.view === 'setup' && !S.setupDirty) renderSetup();
 }
 
@@ -197,7 +297,15 @@ function connectEvents() {
 }
 
 function onLive(live) {
+  const countChanged = !S.live || S.live.spotCount !== live.spotCount;
   S.live = live;
+  if (countChanged) {
+    if (S.spot >= spotCount()) S.spot = 0;
+    if (S.edit.spot >= spotCount()) S.edit.spot = 0;
+    S.followSig = '';
+    renderSpotSelect();
+    if (S.view === 'edit') renderEdit();
+  }
   syncVersions(live.versions);
   renderStatus(false);
   renderLiveCue();
@@ -338,7 +446,7 @@ function renderLevels() {
 function renderSpotSelect() {
   const sel = $('spotSelect');
   const opts = [`<option value="-1">${t('Overview – all spots')}</option>`];
-  for (let i = 0; i < SPOTS; i++) {
+  for (let i = 0; i < spotCount(); i++) {
     const s = spotInfo(i);
     opts.push(`<option value="${i}">${esc(s.name)}${s.op ? ' – ' + esc(s.op) : ''}</option>`);
   }
@@ -364,7 +472,7 @@ function renderFollow() {
 
   if (S.spot < 0) {
     S.followSig = '';
-    panel.innerHTML = `<div class="overview">${Array.from({ length: SPOTS }, (_, i) => {
+    panel.innerHTML = `<div class="overview">${Array.from({ length: spotCount() }, (_, i) => {
       const s = spotInfo(i);
       const st = (l.spots && l.spots[i]) || { step: 0, on: false };
       const steps = stepsFor(activeKey, i);
@@ -478,7 +586,7 @@ function updateFollowLive() {
   const steps = stepsFor(activeKey, S.spot);
   $('prevStep').disabled = st.step === 0;
   $('nextStep').disabled = st.step >= steps.length - 1;
-  document.querySelector('.follow-bar .follow-actions').classList.toggle('hidden', steps.length < 2);
+  document.querySelector('.follow-bar .follow-actions').classList.toggle('hidden', steps.length < 2 || !canEditSpot(S.spot));
   updateFollowJump();
 }
 
@@ -685,13 +793,23 @@ function renderEditMain() {
   }
   if (!S.edit.draft) S.edit.draft = JSON.parse(JSON.stringify(stepsFor(key, S.edit.spot)));
   const ct = cueTitle(key);
-  const tabs = Array.from({ length: SPOTS }, (_, i) => {
+  const tabs = Array.from({ length: spotCount() }, (_, i) => {
     const n = i === S.edit.spot ? S.edit.draft.length : stepsFor(key, i).length;
-    const drag = i === S.edit.spot && n ? ` draggable="true" title="${t('Drag onto a cue on the left to move all these steps')}"` : '';
+    const drag = i === S.edit.spot && n && canEditSpot(i) ? ` draggable="true" title="${t('Drag onto a cue on the left to move all these steps')}"` : '';
     return `<button role="tab" aria-selected="${i === S.edit.spot}" data-spot="${i}"${drag}>
       <span class="spot-chip" style="background:${esc(spotInfo(i).color)}"></span>${esc(spotInfo(i).name)}
-      ${n ? `<span class="count">${n}</span>` : ''}</button>`;
+      ${n ? `<span class="count">${n}</span>` : ''}${canEditSpot(i) ? '' : '<span class="lock" aria-hidden="true">🔒</span>'}</button>`;
   }).join('');
+  if (!canEditSpot(S.edit.spot)) {
+    // Someone else's spot: read only.
+    main.innerHTML = `
+      <div class="cue-title"><span class="mono">${t('Cue')} ${esc(ct.number)}</span><span>${esc(ct.label)}</span></div>
+      <div class="spot-tabs" role="tablist" aria-label="${t('Follow spot')}">${tabs}</div>
+      <p class="muted readonly-note">🔒 ${t('Read only – only {user} or a light manager can change {spot}.', { user: esc(spotInfo(S.edit.spot).op || spotInfo(S.edit.spot).name), spot: esc(spotInfo(S.edit.spot).name) })}</p>
+      ${S.edit.draft.length ? stepsHtml(S.edit.draft) : `<p class="muted">${t('No steps for {spot} in this cue yet.', { spot: esc(spotInfo(S.edit.spot).name) })}</p>`}`;
+    main.querySelectorAll('.spot-tabs button').forEach((b) => { b.onclick = () => selectEdit(S.edit.key, Number(b.dataset.spot)); });
+    return;
+  }
   const field = (i, k, label, value, removable) => `<div class="field${removable ? ' chg-field' : ''}"><label for="f${k}${i}">${label}</label>
     <div class="chg-input"><input type="text" id="f${k}${i}" data-f="${k}" value="${esc(value)}" maxlength="200">${removable
       ? `<button class="icon-btn" data-unchange="${k}" aria-label="${t('Remove')} ${label}" title="${t('Remove')}">✕</button>` : ''}</div></div>`;
@@ -922,15 +1040,33 @@ function renderSetup() {
       <label class="check"><input type="checkbox" data-f="wide" ${ch.wide ? 'checked' : ''}> ${t('16-bit')}</label>
       <button class="icon-btn" data-del="${i}" aria-label="${t('Remove channel {n}', { n: ch.channel })}">✕</button>
     </div>`).join('');
-  const spotRows = Array.from({ length: SPOTS }, (_, i) => {
-    const s = spotInfo(i);
+  const spotRows = Array.from({ length: spotCount() }, (_, i) => {
+    const s = S.notes.spots[i] || spotInfo(i);
+    const dis = canEditSpot(i) ? '' : ' disabled';
+    const u = users().find((x) => x.role === 'spot' && x.spot === i + 1);
     return `<div class="spot-row" data-i="${i}">
       <span class="mono muted" style="align-self:center">${i + 1}</span>
-      <div class="field"><label for="sn${i}">${t('Name')}</label><input type="text" id="sn${i}" data-f="name" value="${esc(s.name)}" maxlength="40"></div>
-      <div class="field op"><label for="so${i}">${t('Operator')}</label><input type="text" id="so${i}" data-f="op" value="${esc(s.op)}" maxlength="40"></div>
-      <div class="field"><label for="sc${i}">${t('Color')}</label><input type="color" id="sc${i}" data-f="color" value="${esc(s.color)}"></div>
+      <div class="field"><label for="sn${i}">${t('Name')}</label><input type="text" id="sn${i}" data-f="name" value="${esc(s.name)}" maxlength="40"${dis}></div>
+      <div class="field op"><label for="so${i}">${t('Operator')}</label><input type="text" id="so${i}" data-f="op" value="${esc(s.op)}" placeholder="${esc(u ? u.name : '')}" maxlength="40"${dis}></div>
+      <div class="field"><label for="sc${i}">${t('Color')}</label><input type="color" id="sc${i}" data-f="color" value="${esc(s.color)}"${dis}></div>
     </div>`;
   }).join('');
+  if (!S.usersDraft) S.usersDraft = users().map((u) => ({ name: u.name, role: u.role }));
+  const userRows = S.usersDraft.map((u, i) => `
+    <div class="user-row" data-i="${i}">
+      <span class="mono muted user-spot">${u.role === 'spot' ? t('Follow') + ' ' + (S.usersDraft.slice(0, i + 1).filter((x) => x.role === 'spot').length) : t('LM')}</span>
+      <div class="field"><label for="un${i}">${t('Name')}</label><input type="text" id="un${i}" data-u="name" value="${esc(u.name)}" maxlength="40"></div>
+      <div class="field"><label for="ur${i}">${t('Role')}</label><select id="ur${i}" data-u="role">
+        <option value="spot" ${u.role === 'spot' ? 'selected' : ''}>${t('Follow spot')}</option>
+        <option value="lm" ${u.role === 'lm' ? 'selected' : ''}>${t('Light manager')}</option></select></div>
+      <div class="tools">
+        <button class="icon-btn" data-uop="up" aria-label="${t('Move up')}" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="icon-btn" data-uop="down" aria-label="${t('Move down')}" ${i === S.usersDraft.length - 1 ? 'disabled' : ''}>↓</button>
+        <button class="icon-btn" data-uop="del" aria-label="${t('Remove')}">✕</button>
+      </div>
+    </div>`).join('');
+  const adminOnly = (html) => (isAdmin() ? html : '');
+  const userOnly = (html) => (loggedIn() ? html : '');
 
   $('setup').innerHTML = `
     <div class="section">
@@ -940,7 +1076,9 @@ function renderSetup() {
           <select id="langSelect">${LANGS.map(([v, n]) => `<option value="${v}" ${v === LANG ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       </div>
     </div>
-    <div class="section">
+    ${loggedIn() ? '' : `<div class="section"><h2>${t('Guest')}</h2><p>${t('You can watch Show and Follow. Log in (top right) to edit.')}</p>
+      <div class="edit-bar"><button class="btn primary" id="setupLogin">${t('Log in')}</button></div></div>`}
+    ${userOnly(`<div class="section">
       <h2>${t('Console')}</h2>
       <p>${t('On Eos: Setup › System › Show Control › OSC – enable OSC TCP, format 1.1 (port 3037). The bridge only <b>asks</b> Eos questions (get / subscribe / ping); it never sends commands.')}</p>
       <div class="edit-bar">
@@ -956,8 +1094,8 @@ function renderSetup() {
         <div class="field"><label for="eosIp">${t('Eos IP address')}</label><input type="text" id="eosIp" value="${esc(c.eosIp)}" placeholder="10.101.100.101" inputmode="decimal"></div>
         <div class="field"><label for="cueListNum">${t('Cue list (0 = follow active list)')}</label><input type="number" id="cueListNum" value="${c.cueList}" min="0"></div>
       </div>
-    </div>
-    <div class="section">
+    </div>`)}
+    ${adminOnly(`<div class="section">
       <h2>${t('Bridge network')}</h2>
       <p>${t('Takes effect after the bridge restarts (unplug / replug power). Without DHCP or if DHCP fails, the static address is used.')}</p>
       <label class="check"><input type="checkbox" id="dhcp" ${c.dhcp ? 'checked' : ''}> ${t('Use DHCP')}</label>
@@ -966,8 +1104,8 @@ function renderSetup() {
         <div class="field"><label for="mask">${t('Subnet mask')}</label><input type="text" id="mask" value="${esc(c.mask)}" inputmode="decimal"></div>
         <div class="field"><label for="gw">${t('Gateway')}</label><input type="text" id="gw" value="${esc(c.gateway)}" inputmode="decimal"></div>
       </div>
-    </div>
-    <div class="section">
+    </div>`)}
+    ${userOnly(`<div class="section">
       <h2>${t('Channels')}</h2>
       <p>${t('Levels are read passively from sACN. The address is the channel\'s intensity (universe/address, e.g. 2/1). "Fetch addresses from Eos" fills addresses from the patch.')}</p>
       <div class="edit-bar">
@@ -982,7 +1120,28 @@ function renderSetup() {
       <h2>${t('Follow spots')}</h2>
       <div style="display:flex;flex-direction:column;gap:8px">${spotRows}</div>
       <div class="edit-bar"><button class="btn primary" id="saveSpots">${t('Save follow spots')}</button></div>
+    </div>`)}
+    ${adminOnly(`<div class="section">
+      <h2>${t('Users')}</h2>
+      <p>${t('Each follow-spot user gets one spot (in this order) and can only change that spot. Light managers can change all spots. Without users, all 10 spots are shown.')}</p>
+      <div class="user-rows">${userRows || `<p class="muted">${t('No users yet.')}</p>`}</div>
+      <div class="edit-bar">
+        <button class="btn small" id="addSpotUser">+ ${t('Follow-spot user')}</button>
+        <button class="btn small" id="addLm">+ ${t('Light manager')}</button>
+        <button class="btn primary" id="saveUsers">${t('Save users')}</button>
+      </div>
     </div>
+    <div class="section">
+      <h2>${t('Admin account')}</h2>
+      ${c.defaultPassword ? `<p class="warn-text">⚠ ${t('The admin password is still the default (admin / password). Please change it.')}</p>` : ''}
+      <div class="grid2">
+        <div class="field"><label for="admName">${t('User name')}</label><input type="text" id="admName" value="${esc(c.adminName || 'admin')}" autocomplete="username" maxlength="40"></div>
+        <div class="field"><label for="admPass">${t('New password')}</label><input type="password" id="admPass" autocomplete="new-password"></div>
+        <div class="field"><label for="admPass2">${t('Repeat new password')}</label><input type="password" id="admPass2" autocomplete="new-password"></div>
+      </div>
+      <p class="muted">${t('Forgotten? Connect the bridge by USB and type RESET ADMIN in the serial monitor: back to admin / password.')}</p>
+      <div class="edit-bar"><button class="btn primary" id="saveAdmin">${t('Save admin account')}</button></div>
+    </div>`)}
     <div class="section">
       <h2>${t('Files &amp; print')}</h2>
       <p>${t('Every change in Edit is saved automatically. When Eos loads a show, the bridge loads that show\'s notes.')}</p>
@@ -991,15 +1150,15 @@ function renderSetup() {
       <div class="edit-bar">
         <a class="btn" href="/api/backup" download>${t('Download notes')}</a>
         <button class="btn" id="csvBtn" type="button">${t('Download CSV')}</button>
-        <label class="btn" for="notesFile">${t('Load notes file…')}</label>
-        <input type="file" id="notesFile" accept="application/json,.json" class="hidden">
+        ${isManager() ? `<label class="btn" for="notesFile">${t('Load notes file…')}</label>
+        <input type="file" id="notesFile" accept="application/json,.json" class="hidden">` : ''}
       </div>
       <h3>${t('Settings')}</h3>
       <p>${t('Console, channels and follow spots – to set up a spare bridge from the same file.')}</p>
       <div class="edit-bar">
         <button class="btn" id="settingsBtn" type="button">${t('Download settings')}</button>
-        <label class="btn" for="settingsFile">${t('Load settings file…')}</label>
-        <input type="file" id="settingsFile" accept="application/json,.json" class="hidden">
+        ${isAdmin() ? `<label class="btn" for="settingsFile">${t('Load settings file…')}</label>
+        <input type="file" id="settingsFile" accept="application/json,.json" class="hidden">` : ''}
       </div>
       <h3>${t('Print / PDF')}</h3>
       <p>${t('Cue sheets with the steps. Choose "Save as PDF" in the print dialog to keep a file.')}</p>
@@ -1029,60 +1188,67 @@ function renderSetup() {
     </div>`;
 
   $('setup').querySelectorAll('input:not([type="file"])').forEach((i) => i.addEventListener('input', () => { S.setupDirty = true; }));
-  $('addChansBtn').onclick = () => {
-    const cfg = readSetup();
-    const have = new Set(cfg.channels.map((x) => x.channel));
-    parseChannelList($('addChans').value).forEach((n) => { if (!have.has(n)) cfg.channels.push({ channel: n, label: '', address: 0, wide: false }); });
-    cfg.channels.sort((a, b) => a.channel - b.channel);
-    S.config = cfg;
-    renderSetup();
-    S.setupDirty = true;
-  };
-  $('chanRows').querySelectorAll('[data-del]').forEach((b) => {
-    b.onclick = () => { const cfg = readSetup(); cfg.channels.splice(Number(b.dataset.del), 1); S.config = cfg; renderSetup(); S.setupDirty = true; };
-  });
-  $('consoleSelect').onchange = () => {
-    const k = (S.config.consoles || [])[Number($('consoleSelect').value)];
-    $('eosName').value = k ? k.name : '';
-    $('eosIp').value = k ? k.ip : '';
-    S.setupDirty = true;
-  };
-  $('consoleRemove').onclick = () => {
-    const i = $('consoleSelect').value;
-    if (i === '') return;
-    const cfg = readSetup();
-    cfg.consoles.splice(Number(i), 1);
-    S.config = cfg;
-    renderSetup();
-    S.setupDirty = true;
-  };
-  $('saveConfig').onclick = async () => {
-    try {
-      const r = await api('PUT', '/api/config', readSetup());
-      S.setupDirty = false;
-      toast(r.rebootRequired ? t('Saved – restart the bridge for the network change') : t('Settings saved'));
-    } catch (e) { toast(e.message, true); }
-  };
-  $('fetchPatch').onclick = async () => {
-    try {
-      if (S.setupDirty) await api('PUT', '/api/config', readSetup());
-      const r = await api('POST', '/api/patch/fetch');
-      S.setupDirty = false;
-      toast(t('Asked Eos for {n} channels', { n: r.requested }));
-    } catch (e) { toast(e.message, true); }
-  };
-  $('saveSpots').onclick = async () => {
-    const spots = [...$('setup').querySelectorAll('.spot-row')].map((row) => ({
-      name: row.querySelector('[data-f="name"]').value,
-      op: row.querySelector('[data-f="op"]').value,
-      color: row.querySelector('[data-f="color"]').value,
-    }));
-    try { await api('PUT', '/api/spots', spots); toast(t('Follow spots saved')); } catch (e) { toast(e.message, true); }
-  };
+  if ($('setupLogin')) $('setupLogin').onclick = showLogin;
+  if (isAdmin()) bindUsersSetup();
+  if (loggedIn()) {
+    $('addChansBtn').onclick = () => {
+      const cfg = readSetup();
+      const have = new Set(cfg.channels.map((x) => x.channel));
+      parseChannelList($('addChans').value).forEach((n) => { if (!have.has(n)) cfg.channels.push({ channel: n, label: '', address: 0, wide: false }); });
+      cfg.channels.sort((a, b) => a.channel - b.channel);
+      S.config = cfg;
+      renderSetup();
+      S.setupDirty = true;
+    };
+    $('chanRows').querySelectorAll('[data-del]').forEach((b) => {
+      b.onclick = () => { const cfg = readSetup(); cfg.channels.splice(Number(b.dataset.del), 1); S.config = cfg; renderSetup(); S.setupDirty = true; };
+    });
+    $('consoleSelect').onchange = () => {
+      const k = (S.config.consoles || [])[Number($('consoleSelect').value)];
+      $('eosName').value = k ? k.name : '';
+      $('eosIp').value = k ? k.ip : '';
+      S.setupDirty = true;
+    };
+    $('consoleRemove').onclick = () => {
+      const i = $('consoleSelect').value;
+      if (i === '') return;
+      const cfg = readSetup();
+      cfg.consoles.splice(Number(i), 1);
+      S.config = cfg;
+      renderSetup();
+      S.setupDirty = true;
+    };
+    $('saveConfig').onclick = async () => {
+      try {
+        const r = await api('PUT', '/api/config', readSetup());
+        S.setupDirty = false;
+        toast(r.rebootRequired ? t('Saved – restart the bridge for the network change') : t('Settings saved'));
+      } catch (e) { toast(e.message, true); }
+    };
+    $('fetchPatch').onclick = async () => {
+      try {
+        if (S.setupDirty) await api('PUT', '/api/config', readSetup());
+        const r = await api('POST', '/api/patch/fetch');
+        S.setupDirty = false;
+        toast(t('Asked Eos for {n} channels', { n: r.requested }));
+      } catch (e) { toast(e.message, true); }
+    };
+    $('saveSpots').onclick = async () => {
+      // All 10 spots go to the bridge; only the rows this user may change can differ.
+      const spots = Array.from({ length: MAX_SPOTS }, (_, i) => ({ ...(S.notes.spots[i] || { name: `Follow ${i + 1}`, op: '', color: '#94a3b8' }) }));
+      $('setup').querySelectorAll('.spot-row').forEach((row) => {
+        const i = Number(row.dataset.i);
+        if (!canEditSpot(i)) return;
+        spots[i] = { name: row.querySelector('[data-f="name"]').value, op: row.querySelector('[data-f="op"]').value,
+          color: row.querySelector('[data-f="color"]').value };
+      });
+      try { await api('PUT', '/api/spots', spots); toast(t('Follow spots saved')); } catch (e) { toast(e.message, true); }
+    };
+  }
   $('csvBtn').onclick = () => exportCsv().catch((e) => toast(e.message, true));
   $('settingsBtn').onclick = () => exportSettings().catch((e) => toast(e.message, true));
-  $('notesFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importNotes(f); };
-  $('settingsFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importSettings(f); };
+  if ($('notesFile')) $('notesFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importNotes(f); };
+  if ($('settingsFile')) $('settingsFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importSettings(f); };
   $('langSelect').onchange = (e) => setLang(e.target.value);
   $('printWhat').value = prefs.get('printWhat', 'all');
   $('printBtn').onclick = () => { prefs.set('printWhat', $('printWhat').value); printSheet(parsePrintMode($('printWhat').value)); };
@@ -1090,6 +1256,63 @@ function renderSetup() {
     c.onchange = () => prefs.set('printDetails', { ...prefs.get('printDetails', {}), [c.dataset.detail]: c.checked });
   });
   refreshStatus();
+}
+
+// Setup › Users and Admin account (admin only).
+function readUsers() {
+  return [...$('setup').querySelectorAll('.user-row')].map((row) => ({
+    name: row.querySelector('[data-u="name"]').value.trim(),
+    role: row.querySelector('[data-u="role"]').value,
+  }));
+}
+
+function bindUsersSetup() {
+  const redraw = (list) => { S.usersDraft = list; renderSetup(); };
+  $('setup').querySelectorAll('.user-row').forEach((row) => {
+    const i = Number(row.dataset.i);
+    row.querySelector('[data-u="role"]').onchange = () => redraw(readUsers());
+    row.querySelectorAll('[data-uop]').forEach((b) => {
+      b.onclick = () => {
+        const list = readUsers();
+        if (b.dataset.uop === 'del') list.splice(i, 1);
+        if (b.dataset.uop === 'up') [list[i - 1], list[i]] = [list[i], list[i - 1]];
+        if (b.dataset.uop === 'down') [list[i + 1], list[i]] = [list[i], list[i + 1]];
+        redraw(list);
+      };
+    });
+  });
+  const add = (role) => () => {
+    const list = readUsers();
+    const n = list.filter((u) => u.role === role).length;
+    if (role === 'spot' ? n >= MAX_SPOTS : n >= 4) { toast(role === 'spot' ? t('At most 10 follow-spot users') : t('At most 4 light managers'), true); return; }
+    list.push({ name: '', role });
+    redraw(list);
+    const rows = $('setup').querySelectorAll('.user-row [data-u="name"]');
+    if (rows.length) rows[rows.length - 1].focus();
+  };
+  $('addSpotUser').onclick = add('spot');
+  $('addLm').onclick = add('lm');
+  $('saveUsers').onclick = async () => {
+    const list = readUsers().filter((u) => u.name);
+    try {
+      S.config = await api('PUT', '/api/users', list);
+      S.usersDraft = null;
+      toast(t('Users saved'));
+      renderSetup();
+    } catch (e) { toast(e.message, true); }
+  };
+  $('saveAdmin').onclick = async () => {
+    const name = $('admName').value.trim();
+    const pass = $('admPass').value;
+    if (pass !== $('admPass2').value) { toast(t('The two passwords are not the same'), true); return; }
+    try {
+      const r = await api('PUT', '/api/admin', { name, password: pass });
+      prefs.set('token', r.token);  // a new password gives this device a new token
+      $('admPass').value = $('admPass2').value = '';
+      toast(t('Admin account saved'));
+      await loadConfig();
+    } catch (e) { toast(e.message, true); }
+  };
 }
 
 function readSetup() {
@@ -1106,10 +1329,12 @@ function readSetup() {
     else if (cfg.consoles.length < 8) cfg.consoles.push(entry);
   }
   cfg.cueList = Math.max(0, parseInt($('cueListNum').value, 10) || 0);
-  cfg.dhcp = $('dhcp').checked;
-  cfg.ip = $('ip').value.trim();
-  cfg.mask = $('mask').value.trim();
-  cfg.gateway = $('gw').value.trim();
+  if ($('dhcp')) {  // network: admin only
+    cfg.dhcp = $('dhcp').checked;
+    cfg.ip = $('ip').value.trim();
+    cfg.mask = $('mask').value.trim();
+    cfg.gateway = $('gw').value.trim();
+  }
   cfg.channels = [...$('chanRows').querySelectorAll('.chan-row')].map((row) => ({
     channel: parseInt(row.querySelector('[data-f="channel"]').value, 10) || 0,
     label: row.querySelector('[data-f="label"]').value,
@@ -1191,7 +1416,7 @@ async function exportCsv() {
   const rows = [['list', 'cue', 'label', 'spot', 'spot name', 'step', 'when', 'action', 'target', 'size', 'color', 'intensity', 'text']];
   for (const key of orderedNoteKeys(book)) {
     const c = noteCueInfo(book, key);
-    for (let sp = 0; sp < SPOTS; sp++) {
+    for (let sp = 0; sp < spotCount(); sp++) {
       bookSteps(book, key, sp).forEach((s, i, all) => rows.push([c.list, c.number, c.label, sp + 1, bookSpot(book, sp).name, i + 1,
         stepWhen(all, i), actionLabel(s.action), s.target, s.size, s.color, s.intensity, s.text]));
     }
@@ -1203,7 +1428,7 @@ async function exportCsv() {
 const NET_KEYS = ['dhcp', 'ip', 'mask', 'gateway'];
 async function exportSettings() {
   const [config, book] = await Promise.all([api('GET', '/api/config'), api('GET', '/api/notes')]);
-  const spots = Array.from({ length: SPOTS }, (_, i) => bookSpot(book, i));
+  const spots = Array.from({ length: MAX_SPOTS }, (_, i) => bookSpot(book, i));
   downloadFile(`${fileStamp('settings')}.json`, 'application/json',
     JSON.stringify({ format: 'eos-follow-settings', version: 1, config, spots }, null, 2));
 }
@@ -1243,7 +1468,7 @@ async function importSettings(file) {
   const j = await readJsonFile(file);
   if (!j || j.format !== 'eos-follow-settings' || !j.config) { toast(t('{file} is not an Eos Follow settings file', { file: file.name }), true); return; }
   const c = j.config;
-  const spots = Array.isArray(j.spots) ? j.spots.slice(0, SPOTS) : null;
+  const spots = Array.isArray(j.spots) ? j.spots.slice(0, MAX_SPOTS) : null;
   showDialog(t('Load settings'), `
     <p><b>${esc(file.name)}</b></p>
     <dl class="kv">
@@ -1279,7 +1504,7 @@ async function importNotes(file) {
   const j = await readJsonFile(file);
   if (!j || j.format !== 'eos-follow-notes' || !j.cues || typeof j.cues !== 'object') { toast(t('{file} is not an Eos Follow notes file', { file: file.name }), true); return; }
   const keys = Object.keys(j.cues);
-  const counts = Array.from({ length: SPOTS }, (_, i) => keys.reduce((n, k) => n + bookSteps(j, k, i).length, 0));
+  const counts = Array.from({ length: MAX_SPOTS }, (_, i) => keys.reduce((n, k) => n + bookSteps(j, k, i).length, 0));
   const total = counts.reduce((a, b) => a + b, 0);
   const inList = keys.filter((k) => cueByKey(importTarget(k, j.cues[k], S.notes))).length;
   const spotRows = counts.map((n, i) => `
@@ -1330,7 +1555,7 @@ async function importNotes(file) {
 function parsePrintMode(v) { return v === 'all' || v === 'each' ? v : Number(v); }
 function printOptionsHtml() {
   return `<option value="all">${t('All spots on one sheet')}</option><option value="each">${t('Every spot – one page each')}</option>`
-    + Array.from({ length: SPOTS }, (_, i) => `<option value="${i}">${esc(spotInfo(i).name)}${spotInfo(i).op ? ' – ' + esc(spotInfo(i).op) : ''}</option>`).join('');
+    + Array.from({ length: spotCount() }, (_, i) => `<option value="${i}">${esc(spotInfo(i).name)}${spotInfo(i).op ? ' – ' + esc(spotInfo(i).op) : ''}</option>`).join('');
 }
 // Details chosen in Setup › Print (per device); the #print deep link prints everything.
 const PRINT_DETAILS = [['when', 'GO / in cue'], ['size', 'Size'], ['color', 'Color / frame'], ['intensity', 'Intensity'], ['text', 'Note']];
@@ -1372,10 +1597,10 @@ function allSheetHtml() {
 function printHtml(mode) {
   if (mode === 'all') return allSheetHtml();
   if (mode === 'each') {
-    const used = Array.from({ length: SPOTS }, (_, i) => i).filter((i) => orderedNoteKeys().some((k) => stepsFor(k, i).length));
+    const used = Array.from({ length: spotCount() }, (_, i) => i).filter((i) => orderedNoteKeys().some((k) => stepsFor(k, i).length));
     return used.length ? used.map(spotSheetHtml).join('') : allSheetHtml();
   }
-  return spotSheetHtml(Math.min(SPOTS - 1, Math.max(0, mode || 0)));
+  return spotSheetHtml(Math.min(spotCount() - 1, Math.max(0, mode || 0)));
 }
 function printSheet(mode) {
   $('print').innerHTML = printHtml(mode);
@@ -1407,6 +1632,7 @@ function setLang(lang) {
 // ---- Navigation ------------------------------------------------------------
 
 function setView(view, push = true) {
+  if (view === 'edit' && !loggedIn()) view = 'show';
   if (S.view === 'edit' && view !== 'edit' && S.edit.dirty) saveDraft().catch((e) => toast(t('Not saved: {err}', { err: e.message }), true));
   if (view !== 'follow') closeZoom();
   S.view = view;
@@ -1423,11 +1649,11 @@ function setView(view, push = true) {
 function readHash() {
   const [view, arg] = location.hash.replace('#', '').split('/');
   if (view === 'print') {
-    S.printMode = arg === 'all' || arg === 'each' ? arg : Math.min(SPOTS, Math.max(1, Number(arg) || 1)) - 1;
+    S.printMode = arg === 'all' || arg === 'each' ? arg : Math.min(spotCount(), Math.max(1, Number(arg) || 1)) - 1;
     return 'setup';
   }
   if (view === 'follow' && arg) {
-    S.spot = arg === 'all' ? -1 : Math.min(SPOTS, Math.max(1, Number(arg) || 1)) - 1;
+    S.spot = arg === 'all' ? -1 : Math.min(spotCount(), Math.max(1, Number(arg) || 1)) - 1;
     prefs.set('spot', S.spot);
   }
   return ['show', 'follow', 'edit', 'setup'].includes(view) ? view : 'show';
@@ -1446,7 +1672,8 @@ $('followBtn').onclick = () => { S.follow = true; S.lastActiveKey = null; render
 window.addEventListener('scroll', updateFollowJump, { passive: true });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && S.zoomKey) { closeZoom(); return; }
-  if (S.view !== 'follow' || S.spot < 0 || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  if (S.view !== 'follow' || S.spot < 0 || !canEditSpot(S.spot) || document.querySelector('dialog[open]')
+    || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
   if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); stepCmd('next'); }
   if (e.key === 'ArrowLeft') { e.preventDefault(); stepCmd('prev'); }
 });
@@ -1459,5 +1686,8 @@ setInterval(refreshStatus, 5000);
 applyStaticI18n();
 updateWakeBtn();
 renderSpotSelect();
-setView(readHash(), false);
+S.wantView = readHash();  // #edit needs the login, which /api/whoami tells a moment later
+setView(S.wantView, false);
 connectEvents();
+loadMe();
+$('whoBtn').onclick = showLogin;

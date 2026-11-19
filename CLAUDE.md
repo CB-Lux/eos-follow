@@ -76,6 +76,9 @@ Key behaviors:
   own timing). Missing: first step = `go`, later = `cue` (`stepWhen()` in `app.js`). Label only, no automatic stepping.
 - **CHANGE steps** only fill the properties that change (target/size/color/intensity); Follow shows just those,
   highlighted. The spot state (panel, zoom) carries each property forward from earlier cues (`spotStateAt()`).
+- **Users.** Admin (`admin`/`password` by default), light managers (all spots) and follow-spot users (name only,
+  one spot each, in list order; spot count = their number, 10 if none). Guests are read-only. Checked in
+  `Bridge::handleApi` (token header `X-Eos-Follow-Token`); the UI only hides what the bridge would refuse.
 - **Cue fetch.** The bridge requests the count, then asks for cues by index with at most 16 requests
   outstanding. It shows the list once complete, or after 5 s with no reply. A `notify` from Eos triggers a
   re-fetch 300 ms later.

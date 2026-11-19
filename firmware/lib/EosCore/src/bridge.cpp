@@ -1,5 +1,9 @@
 #include "bridge.h"
 
+#include <cstdio>
+
+#include "sha256.h"
+
 #include <ArduinoJson.h>
 
 #include <algorithm>
@@ -39,10 +43,12 @@ int spotParam(const HttpRequest &req) {
 
 // ---- Lifecycle -----------------------------------------------------------
 
-void Bridge::begin(uint32_t now) {
+void Bridge::begin(uint32_t now, uint64_t seed) {
   now_ = now;
+  rng_.seed(seed ^ (uint64_t(now) << 32) ^ 0x9E3779B97F4A7C15ull);
   std::string json, error;
   if (storage_.read(kConfigPath, json)) config_.fromJson(json, error);
+  ensureTokens();
   displayedList_ = config_.cueList > 0 ? config_.cueList : 1;
   rebuildUniverses();
   loadNotesFor("");
@@ -297,6 +303,178 @@ int Bridge::levelPercent(const ChannelConfig &c) const {
   return (coarse * 100 + 127) / 255;
 }
 
+// ---- Users ----------------------------------------------------------------
+
+std::string Bridge::newToken() {
+  char buf[33];
+  std::snprintf(buf, sizeof buf, "%016llx%016llx", static_cast<unsigned long long>(rng_()),
+                static_cast<unsigned long long>(rng_()));
+  return buf;
+}
+
+// Every user and the admin need a token; missing ones (new install, old config) are made and saved.
+void Bridge::ensureTokens() {
+  bool changed = false;
+  if (config_.adminToken.empty()) {
+    config_.adminToken = newToken();
+    changed = true;
+  }
+  for (auto &u : config_.users) {
+    if (u.token.empty()) {
+      u.token = newToken();
+      changed = true;
+    }
+  }
+  if (changed) saveConfig();
+}
+
+void Bridge::resetAdmin() {
+  config_.adminName = "admin";
+  config_.adminSalt.clear();
+  config_.adminHash.clear();
+  config_.adminToken = newToken();
+  loginFails_ = 0;
+  saveConfig();
+}
+
+Caller Bridge::caller(const HttpRequest &req) const {
+  Caller who;
+  auto it = req.headers.find("x-eos-follow-token");
+  if (it == req.headers.end() || it->second.empty()) return who;
+  const std::string &tok = it->second;
+  if (tok == config_.adminToken) {
+    who.role = Role::Admin;
+    who.name = config_.adminName;
+    return who;
+  }
+  for (const auto &u : config_.users) {
+    if (u.token == tok) {
+      who.role = u.lightManager ? Role::LightManager : Role::Spot;
+      who.spot = config_.spotOf(u);
+      who.name = u.name;
+      return who;
+    }
+  }
+  return who;
+}
+
+namespace {
+const char *roleName(Role r) {
+  switch (r) {
+    case Role::Spot: return "spot";
+    case Role::LightManager: return "lm";
+    case Role::Admin: return "admin";
+    default: return "guest";
+  }
+}
+}  // namespace
+
+// Login, who-am-I, users and admin account.
+HttpResponse Bridge::handleAuth(const HttpRequest &req, const Caller &who, uint32_t now) {
+  const std::string &p = req.path;
+  const bool get = req.method == "GET";
+  std::string error;
+
+  if (p == "/api/whoami" && get) {
+    JsonDocument doc;
+    doc["role"] = roleName(who.role);
+    doc["name"] = who.name;
+    if (who.spot >= 0) doc["spot"] = who.spot + 1;
+    std::string out;
+    serializeJson(doc, out);
+    return HttpResponse::json(out);
+  }
+
+  if (p == "/api/login" && !get) {
+    JsonDocument doc;
+    if (deserializeJson(doc, req.body) || !doc.is<JsonObject>()) return HttpResponse::error(400, "bad request");
+    std::string token, name;
+    if (!doc["admin"].isNull()) {
+      if (loginLockedUntil_ && static_cast<int32_t>(now - loginLockedUntil_) < 0)
+        return HttpResponse::error(429, "too many wrong passwords – wait 30 s");
+      const std::string user = doc["admin"].as<std::string>();
+      const std::string pass = doc["password"].as<std::string>();
+      if (user != config_.adminName || !config_.checkAdminPassword(pass)) {
+        if (++loginFails_ >= 5) {
+          loginFails_ = 0;
+          loginLockedUntil_ = (now + 30000) | 1;
+        }
+        return HttpResponse::error(403, "wrong user name or password");
+      }
+      loginFails_ = 0;
+      loginLockedUntil_ = 0;
+      token = config_.adminToken;
+      name = config_.adminName;
+    } else {
+      name = doc["user"].as<std::string>();
+      for (const auto &u : config_.users) {
+        if (u.name == name) token = u.token;
+      }
+      if (token.empty()) return HttpResponse::error(404, "no such user");
+    }
+    JsonDocument out;
+    out["token"] = token;
+    out["name"] = name;
+    std::string s;
+    serializeJson(out, s);
+    return HttpResponse::json(s);
+  }
+
+  if (p == "/api/users" && !get) {
+    if (who.role != Role::Admin) return HttpResponse::error(403, "not allowed");
+    JsonDocument doc;
+    if (deserializeJson(doc, req.body) || !doc.is<JsonArray>()) return HttpResponse::error(400, "expected an array of users");
+    std::vector<User> next;
+    int spots = 0, lms = 0;
+    for (JsonVariantConst v : doc.as<JsonArrayConst>()) {
+      User u;
+      u.name = v["name"].as<std::string>();
+      while (!u.name.empty() && u.name.back() == ' ') u.name.pop_back();
+      if (u.name.empty()) continue;
+      if (u.name.size() > 40) u.name.resize(40);
+      u.lightManager = std::string(v["role"] | "spot") == "lm";
+      for (const auto &x : next) {
+        if (x.name == u.name) return HttpResponse::error(400, "two users with the same name: " + u.name);
+      }
+      if (u.lightManager ? lms >= static_cast<int>(kMaxLightManagers) : spots >= kSpots)
+        return HttpResponse::error(400, u.lightManager ? "at most 4 light managers" : "at most 10 follow-spot users");
+      (u.lightManager ? lms : spots)++;
+      for (const auto &old : config_.users) {
+        if (old.name == u.name) u.token = old.token;  // same person stays logged in
+      }
+      if (u.token.empty()) u.token = newToken();
+      next.push_back(std::move(u));
+    }
+    config_.users = std::move(next);
+    saveConfig();
+    liveDirty_ = true;
+    return HttpResponse::json(config_.toJson(false));
+  }
+
+  if (p == "/api/admin" && !get) {
+    if (who.role != Role::Admin) return HttpResponse::error(403, "not allowed");
+    JsonDocument doc;
+    if (deserializeJson(doc, req.body) || !doc.is<JsonObject>()) return HttpResponse::error(400, "bad request");
+    const std::string name = doc["name"] | "";
+    const std::string pass = doc["password"] | "";
+    if (!name.empty()) config_.adminName = name.substr(0, 40);
+    if (!pass.empty()) {
+      if (pass.size() < 4) return HttpResponse::error(400, "password: at least 4 characters");
+      config_.adminSalt = newToken().substr(0, 16);
+      config_.adminHash = sha256Hex(config_.adminSalt + pass);
+      config_.adminToken = newToken();  // other admin devices must log in again
+    }
+    saveConfig();
+    JsonDocument out;
+    out["token"] = config_.adminToken;
+    out["name"] = config_.adminName;
+    std::string s;
+    serializeJson(out, s);
+    return HttpResponse::json(s);
+  }
+  return HttpResponse::error(404, "unknown API call");
+}
+
 // ---- Storage -------------------------------------------------------------
 
 void Bridge::loadNotesFor(const std::string &show) {
@@ -332,6 +510,7 @@ std::string Bridge::liveJson() const {
   doc["eos"] = config_.eosIp.empty() ? "unconfigured" : (eosConnected_ ? "connected" : "connecting");
   doc["show"] = showName_;
   doc["saved"] = !(notesUnsaved_ && !lastSaveOk_);
+  doc["spotCount"] = config_.spotUsers() > 0 ? config_.spotUsers() : kSpots;
   doc["list"] = displayedList_;
   doc["loading"] = loading_;
   if (hasActive_) {
@@ -472,15 +651,23 @@ HttpResponse Bridge::handleApi(const HttpRequest &req, uint32_t now) {
   const bool get = req.method == "GET";
   const bool put = req.method == "PUT" || req.method == "POST";
   std::string error;
+  const Caller who = caller(req);
+  const bool loggedIn = who.role != Role::Guest;
+  const bool manager = who.role == Role::Admin || who.role == Role::LightManager;
+  auto forbidden = [] { return HttpResponse::error(403, "not allowed"); };
+  // Spot users may only change their own spot; light managers and the admin all spots.
+  auto mayChangeSpot = [&](int spot) { return manager || (who.role == Role::Spot && who.spot == spot); };
 
+  if (p == "/api/whoami" || p == "/api/login" || p == "/api/users" || p == "/api/admin") return handleAuth(req, who, now);
   if (p == "/api/state" && get) return HttpResponse::json(liveJson());
   if (p == "/api/cues" && get) return HttpResponse::json(cuesJson());
   if (p == "/api/levels" && get) return HttpResponse::json(levelsJson());
   if (p == "/api/notes" && get) return HttpResponse::json(notes_.toJson());
-  if (p == "/api/config" && get) return HttpResponse::json(config_.toJson());
+  if (p == "/api/config" && get) return HttpResponse::json(config_.toJson(false));
 
   if (p == "/api/notes/cue" && put) {
     int spot = spotParam(req);
+    if (spot >= 0 && !mayChangeSpot(spot)) return forbidden();
     if (spot < 0 || !notes_.setStepsJson(req.param("key"), spot, req.body, error)) {
       return HttpResponse::error(400, error.empty() ? "bad spot" : error);
     }
@@ -492,7 +679,16 @@ HttpResponse Bridge::handleApi(const HttpRequest &req, uint32_t now) {
   }
 
   if (p == "/api/spots" && put) {
-    if (!notes_.setSpotsJson(req.body, error)) return HttpResponse::error(400, error);
+    if (!loggedIn) return forbidden();
+    NotesBook next = notes_;
+    if (!next.setSpotsJson(req.body, error)) return HttpResponse::error(400, error);
+    if (!manager) {  // a follow-spot user may only rename / recolour their own spot
+      for (int i = 0; i < kSpots; ++i) {
+        const Spot &a = next.spots[i], &b = notes_.spots[i];
+        if (i != who.spot && (a.name != b.name || a.op != b.op || a.color != b.color)) return forbidden();
+      }
+    }
+    notes_.spots = next.spots;
     ++notesVersion_;
     notesDirty_ = notesUnsaved_ = true;
     notesChangedAt_ = now;
@@ -502,6 +698,7 @@ HttpResponse Bridge::handleApi(const HttpRequest &req, uint32_t now) {
   if ((p == "/api/spot/next" || p == "/api/spot/prev" || p == "/api/spot/reset") && put) {
     int spot = spotParam(req);
     if (spot < 0) return HttpResponse::error(400, "spot must be 1-10");
+    if (!mayChangeSpot(spot)) return forbidden();
     if (p == "/api/spot/next") tracker_.next(spot, notes_);
     else if (p == "/api/spot/prev") tracker_.prev(spot, notes_);
     else tracker_.reset(spot, notes_);
@@ -510,8 +707,15 @@ HttpResponse Bridge::handleApi(const HttpRequest &req, uint32_t now) {
   }
 
   if (p == "/api/config" && put) {
+    if (!loggedIn) return forbidden();
     Config next = config_;
-    if (!next.fromJson(req.body, error)) return HttpResponse::error(400, error);
+    if (!next.fromJson(req.body, error, false)) return HttpResponse::error(400, error);
+    if (who.role != Role::Admin) {  // only the admin changes the bridge's own network settings
+      next.dhcp = config_.dhcp;
+      next.ip = config_.ip;
+      next.mask = config_.mask;
+      next.gateway = config_.gateway;
+    }
     const bool networkChanged = next.dhcp != config_.dhcp || next.ip != config_.ip || next.mask != config_.mask ||
                                 next.gateway != config_.gateway;
     const bool listChanged = next.cueList != config_.cueList;
@@ -527,6 +731,7 @@ HttpResponse Bridge::handleApi(const HttpRequest &req, uint32_t now) {
   }
 
   if (p == "/api/patch/fetch" && put) {
+    if (!loggedIn) return forbidden();
     if (!eosConnected_) return HttpResponse::error(503, "not connected to Eos");
     int n = 0;
     for (const auto &c : config_.channels) {
@@ -537,6 +742,7 @@ HttpResponse Bridge::handleApi(const HttpRequest &req, uint32_t now) {
   }
 
   if (p == "/api/cues/refresh" && put) {
+    if (!loggedIn) return forbidden();
     startCueFetch(now);
     return HttpResponse::json("{}");
   }
@@ -548,6 +754,7 @@ HttpResponse Bridge::handleApi(const HttpRequest &req, uint32_t now) {
   }
 
   if (p == "/api/backup" && put) {
+    if (!manager) return forbidden();
     NotesBook incoming;
     if (!incoming.fromJson(req.body, error)) return HttpResponse::error(400, error);
     notes_ = incoming;

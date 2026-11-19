@@ -72,7 +72,7 @@ main { padding: 0; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field label { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
-input[type="text"], input[type="number"], select, textarea {
+input[type="text"], input[type="number"], input[type="password"], select, textarea {
   min-height: 44px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--card-2);
   background: var(--card); width: 100%;
 }
@@ -400,3 +400,26 @@ dialog#fileDialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 .chg-input { display: flex; gap: 6px; align-items: center; }
 .chg-input input { flex: 1; min-width: 0; }
 .step-edit.is-change .chg-field label { color: #93c5fd; }
+
+/* ---- Users / login -------------------------------------------------------- */
+.who-btn { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+  color: var(--muted); font-weight: 600; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.who-btn.in { color: var(--text); border-color: var(--go); }
+.login-users { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.login-user { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 56px; text-align: left; }
+.login-user .muted { font-size: 12px; font-weight: 500; }
+.user-rows { display: flex; flex-direction: column; gap: 8px; }
+.user-row { display: grid; grid-template-columns: 80px minmax(0, 2fr) minmax(0, 1fr) auto; gap: 8px; align-items: end;
+  background: var(--card); border-radius: 12px; padding: 10px 12px; }
+.user-row .user-spot { align-self: center; font-size: 13px; }
+.user-row .tools { display: flex; gap: 6px; }
+@media (max-width: 640px) { .user-row { grid-template-columns: 1fr 1fr; } .user-row .user-spot { grid-column: 1 / -1; } }
+.spot-tabs .lock { font-size: 11px; opacity: 0.7; }
+.readonly-note { margin: 4px 0; }
+.warn-text { color: #fca5a5; font-weight: 600; }
+.spot-row input:disabled { opacity: 0.5; }
+@media (max-width: 640px) {
+  /* Phones: login button on the first row next to the show name, tabs below */
+  .tabs { order: 2; }
+  .who-btn { min-height: 32px; padding: 0 10px; font-size: 13px; max-width: 120px; }
+}

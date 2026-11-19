@@ -4,6 +4,8 @@
 
 #include <cstdlib>
 
+#include "sha256.h"
+
 namespace eos {
 
 namespace {
@@ -80,7 +82,28 @@ bool parse(JsonDocument &doc, const std::string &json, std::string &error) {
 
 // ---- Config --------------------------------------------------------------
 
-std::string Config::toJson() const {
+int Config::spotUsers() const {
+  int n = 0;
+  for (const auto &u : users) n += !u.lightManager;
+  return n;
+}
+
+int Config::spotOf(const User &u) const {
+  if (u.lightManager) return -1;
+  int n = 0;
+  for (const auto &x : users) {
+    if (&x == &u) return n;
+    n += !x.lightManager;
+  }
+  return -1;
+}
+
+bool Config::checkAdminPassword(const std::string &password) const {
+  if (adminHash.empty()) return password == "password";
+  return sha256Hex(adminSalt + password) == adminHash;
+}
+
+std::string Config::toJson(bool secrets) const {
   JsonDocument doc;
   doc["eosIp"] = eosIp;
   doc["eosName"] = eosName;
@@ -103,12 +126,32 @@ std::string Config::toJson() const {
     o["address"] = c.address;
     o["wide"] = c.wide;
   }
+  JsonArray us = doc["users"].to<JsonArray>();
+  for (const auto &u : users) {
+    JsonObject o = us.add<JsonObject>();
+    o["name"] = u.name;
+    if (secrets) {
+      o["lm"] = u.lightManager;
+      o["token"] = u.token;
+    } else {
+      o["role"] = u.lightManager ? "lm" : "spot";
+      if (!u.lightManager) o["spot"] = spotOf(u) + 1;
+    }
+  }
+  doc["adminName"] = adminName;
+  if (secrets) {
+    doc["adminSalt"] = adminSalt;
+    doc["adminHash"] = adminHash;
+    doc["adminToken"] = adminToken;
+  } else {
+    doc["defaultPassword"] = defaultPassword();
+  }
   std::string out;
   serializeJson(doc, out);
   return out;
 }
 
-bool Config::fromJson(const std::string &json, std::string &error) {
+bool Config::fromJson(const std::string &json, std::string &error, bool secrets) {
   JsonDocument doc;
   if (!parse(doc, json, error)) return false;
   if (!doc.is<JsonObject>()) {
@@ -144,6 +187,24 @@ bool Config::fromJson(const std::string &json, std::string &error) {
       c.wide = v["wide"].as<bool>();
       channels.push_back(std::move(c));
     }
+  }
+  if (secrets) {
+    if (doc["users"].is<JsonArrayConst>()) {
+      users.clear();
+      int spots = 0, lms = 0;
+      for (JsonVariantConst v : doc["users"].as<JsonArrayConst>()) {
+        User u{text(v["name"], 40), v["lm"].as<bool>(), text(v["token"], 64)};
+        if (u.name.empty()) continue;
+        if (u.lightManager ? lms >= static_cast<int>(kMaxLightManagers) : spots >= kSpots) continue;
+        (u.lightManager ? lms : spots)++;
+        users.push_back(std::move(u));
+      }
+    }
+    if (!doc["adminName"].isNull()) adminName = text(doc["adminName"], 40);
+    if (adminName.empty()) adminName = "admin";
+    if (!doc["adminSalt"].isNull()) adminSalt = text(doc["adminSalt"], 64);
+    if (!doc["adminHash"].isNull()) adminHash = text(doc["adminHash"], 64);
+    if (!doc["adminToken"].isNull()) adminToken = text(doc["adminToken"], 64);
   }
   return true;
 }

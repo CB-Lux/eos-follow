@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <random>
 #include <map>
 #include <string>
 #include <vector>
@@ -15,7 +16,7 @@
 
 namespace eos {
 
-constexpr const char *kFirmwareVersion = "0.8.0";
+constexpr const char *kFirmwareVersion = "0.9.0";
 constexpr uint16_t kEosTcpPort = 3037;
 
 class Storage {
@@ -28,11 +29,22 @@ class Storage {
   virtual bool available() const { return true; }
 };
 
+// Who is calling, from the X-Eos-Follow-Token header.
+enum class Role { Guest, Spot, LightManager, Admin };
+struct Caller {
+  Role role = Role::Guest;
+  int spot = -1;  // 0-based, follow-spot users only
+  std::string name;
+};
+
 class Bridge {
  public:
   explicit Bridge(Storage &storage) : storage_(storage) {}
 
-  void begin(uint32_t now);
+  // seed: randomness from the platform (hardware RNG on the Teensy) for login tokens and the password salt.
+  void begin(uint32_t now, uint64_t seed = 0);
+  // Back to admin / password (USB serial "RESET ADMIN" or --reset-admin). Logs out all admin devices.
+  void resetAdmin();
   void tick(uint32_t now);
 
   const Config &config() const { return config_; }
@@ -84,6 +96,10 @@ class Bridge {
   void rebuildUniverses();
   int levelPercent(const ChannelConfig &c) const;
   HttpResponse handleApi(const HttpRequest &req, uint32_t now);
+  HttpResponse handleAuth(const HttpRequest &req, const Caller &who, uint32_t now);
+  Caller caller(const HttpRequest &req) const;
+  std::string newToken();
+  void ensureTokens();
 
   Storage &storage_;
   Config config_;
@@ -120,6 +136,9 @@ class Bridge {
   uint32_t cuesVersion_ = 1, notesVersion_ = 1, configVersion_ = 1, connectionVersion_ = 1;
   bool liveDirty_ = true, levelsDirty_ = true, cuesDirty_ = false, notesDirty_ = false, configDirty_ = false;
   bool notesUnsaved_ = false;
+  std::mt19937_64 rng_;
+  int loginFails_ = 0;
+  uint32_t loginLockedUntil_ = 0;
   bool lastSaveOk_ = true;        // result of the last notes/config write
   uint32_t saveRetryAt_ = 0;      // after a failed notes write, don't retry before this
   uint32_t notesChangedAt_ = 0, lastLive_ = 0, lastLevels_ = 0, lastHeartbeat_ = 0, now_ = 0;

@@ -26,6 +26,35 @@ On connect: `live` and `levels` snapshots. Then:
  "queries":{"sent":120,"refused":0}}
 ```
 `saved` is false while notes have changes that could not be written (SD card problem; retried every 5 s).
+`spotCount` = number of follow-spot users, or 10 when there are none.
+
+## Users and permissions
+
+Send the token from `/api/login` as header `X-Eos-Follow-Token`. No token = guest.
+
+| Call | Guest | Follow-spot user k | Light manager | Admin |
+|---|---|---|---|---|
+| every GET, `/events` | ✓ | ✓ | ✓ | ✓ |
+| `PUT /api/notes/cue?spot=n` | – | n = k | ✓ | ✓ |
+| `POST /api/spot/next·prev·reset?spot=n` | – | n = k | ✓ | ✓ |
+| `PUT /api/spots` | – | only its own entry may differ | ✓ | ✓ |
+| `PUT /api/config` | – | ✓, network fields kept | ✓, network kept | ✓ |
+| `POST /api/patch/fetch`, `/api/cues/refresh` | – | ✓ | ✓ | ✓ |
+| `PUT /api/backup` | – | – | ✓ | ✓ |
+| `PUT /api/users`, `PUT /api/admin` | – | – | – | ✓ |
+
+Refused → 403 `{"error":"not allowed"}`.
+
+| method | path | body | result |
+|---|---|---|---|
+| POST | `/api/login` | `{"user":"Ben"}` (follow-spot user or light manager, no password) or `{"admin":"admin","password":"…"}` | `{"token","name"}`; 5 wrong passwords → 429 for 30 s |
+| GET | `/api/whoami` | | `{"role":"guest|spot|lm|admin","name","spot?"}` |
+| PUT | `/api/users` | `[{"name","role":"spot|lm"}]` (≤ 10 spot, ≤ 4 lm; spot users in spot order) | public config; a user keeps their token while the name stays |
+| PUT | `/api/admin` | `{"name?","password?"}` (≥ 4 chars) | `{"token","name"}` – a new password gives a new admin token |
+
+Default admin: `admin` / `password` (`defaultPassword: true` in `/api/config` until changed). Forgotten: USB serial
+`RESET ADMIN` (Teensy) or `--reset-admin` (PC bridge). `GET /api/config` never contains tokens or the password hash
+(stored as salted SHA-256).
 
 ## Endpoints
 
@@ -39,7 +68,7 @@ On connect: `live` and `levels` snapshots. Then:
 | PUT | `/api/notes/cue` | `?key=<cue key>&spot=1..10`, body `{"list","number","label","steps":[step]}` | replaces that spot's steps for that cue |
 | PUT | `/api/spots` | `[{"name","op","color"}]` (up to 10) | |
 | POST | `/api/spot/next` · `/prev` · `/reset` | `?spot=1..10` | `{"step":n}` |
-| GET / PUT | `/api/config` | `{"eosIp","eosName","consoles":[{"name","ip"}],"cueList","dhcp","ip","mask","gateway","channels":[{"channel","label","address","wide"}]}` | PUT → `{"rebootRequired":bool}` |
+| GET / PUT | `/api/config` | `{"eosIp","eosName","consoles":[{"name","ip"}],"cueList","dhcp","ip","mask","gateway","channels":[{"channel","label","address","wide"}]}`; GET also `"users":[{"name","role","spot?"}]`, `"adminName"`, `"defaultPassword"` | PUT → `{"rebootRequired":bool}` |
 | POST | `/api/patch/fetch` | | asks Eos (`/eos/get/patch/<ch>`) for every configured channel's address |
 | GET | `/api/backup` | | notes file download |
 | PUT | `/api/backup` | notes file | replaces all notes of the current show |

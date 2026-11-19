@@ -1,7 +1,7 @@
 // Eos Follow bridge for a PC / Mac / Raspberry Pi (POSIX sockets).
 // Same logic as the Teensy firmware; used for local testing and as an alternative host.
 //
-//   .pio/build/host/program [--port 8080] [--web ../web] [--data ./bridge-data]
+//   .pio/build/host/program [--port 8080] [--web ../web] [--data ./bridge-data] [--reset-admin]
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -20,6 +20,7 @@
 #include <fstream>
 #include <memory>
 #include <sstream>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -189,17 +190,24 @@ class EosLink {
 int main(int argc, char **argv) {
   int port = 8080;
   std::string webDir = "../web", dataDir = "./bridge-data";
-  for (int i = 1; i + 1 < argc; i += 2) {
+  bool resetAdmin = false;
+  for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
-    if (a == "--port") port = std::atoi(argv[i + 1]);
-    else if (a == "--web") webDir = argv[i + 1];
-    else if (a == "--data") dataDir = argv[i + 1];
+    if (a == "--reset-admin") resetAdmin = true;
+    else if (i + 1 < argc && a == "--port") port = std::atoi(argv[++i]);
+    else if (i + 1 < argc && a == "--web") webDir = argv[++i];
+    else if (i + 1 < argc && a == "--data") dataDir = argv[++i];
   }
   signal(SIGPIPE, SIG_IGN);
 
   FileStorage storage(dataDir);
   Bridge bridge(storage);
-  bridge.begin(millisNow());
+  std::random_device rd;
+  bridge.begin(millisNow(), (uint64_t(rd()) << 32) ^ rd());
+  if (resetAdmin) {
+    bridge.resetAdmin();
+    std::printf("Admin login reset to admin / password\n");
+  }
 
   int listenFd = socket(AF_INET, SOCK_STREAM, 0);
   int one = 1;

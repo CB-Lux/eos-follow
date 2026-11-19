@@ -15,6 +15,7 @@ constexpr size_t kMaxStepsPerCue = 40;
 constexpr size_t kMaxNotedCues = 2000;
 constexpr size_t kMaxChannels = 96;
 constexpr size_t kMaxConsoles = 8;
+constexpr size_t kMaxLightManagers = 4;
 
 // ---- Settings (config.json) ------------------------------------------------
 
@@ -29,6 +30,13 @@ struct ConsoleEntry {
   std::string name, ip;
 };
 
+// A person who logs in by name: a follow-spot operator (spots follow the list order) or a light manager.
+struct User {
+  std::string name;
+  bool lightManager = false;
+  std::string token;  // given to the device at login; secret
+};
+
 struct Config {
   std::string eosIp;
   std::string eosName;                 // name of the console in use (may be empty)
@@ -38,8 +46,20 @@ struct Config {
   std::string ip = "10.101.50.50", mask = "255.255.0.0", gateway = "0.0.0.0";
   std::vector<ChannelConfig> channels;
 
-  std::string toJson() const;
-  bool fromJson(const std::string &json, std::string &error);
+  // Users and admin. The admin password is stored as sha256(salt + password); no hash = default "password".
+  std::vector<User> users;
+  std::string adminName = "admin";
+  std::string adminSalt, adminHash, adminToken;
+
+  // secrets = false: the API view (no tokens, no hash; users as {name, role, spot}). Reading with
+  // secrets = false ignores users and admin fields, which only change through their own API calls.
+  std::string toJson(bool secrets = true) const;
+  bool fromJson(const std::string &json, std::string &error, bool secrets = true);
+
+  int spotUsers() const;                    // number of follow-spot users
+  int spotOf(const User &u) const;          // 0-based spot of a follow-spot user, -1 for a light manager
+  bool checkAdminPassword(const std::string &password) const;
+  bool defaultPassword() const { return adminHash.empty(); }
 };
 
 // ---- Follow-spot notes (shows/<show>.json) -------------------------------

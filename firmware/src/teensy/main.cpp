@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <QNEthernet.h>
 #include <EEPROM.h>
+#include <Entropy.h>
 #include <SD.h>
 
 #include <memory>
@@ -347,12 +348,31 @@ void setup() {
   }
   Serial.printf("Eos Follow bridge %s\n", eos::kFirmwareVersion);
   if (!storage.begin()) Serial.println("WARNING: no SD card – notes and channels will not be saved (Eos IP and network settings go to EEPROM)");
-  bridge.begin(millis());
+  Entropy.Initialize();  // hardware random generator: login tokens and password salt
+  bridge.begin(millis(), (uint64_t(Entropy.random()) << 32) ^ Entropy.random());
   startNetwork();
+}
+
+// USB serial: "RESET ADMIN" + Enter puts the admin login back to admin / password.
+void pollSerial() {
+  static std::string line;
+  while (Serial.available() > 0) {
+    const char ch = static_cast<char>(Serial.read());
+    if (ch == '\r' || ch == '\n') {
+      if (line == "RESET ADMIN") {
+        bridge.resetAdmin();
+        Serial.println("Admin login reset to admin / password");
+      }
+      line.clear();
+    } else if (line.size() < 32) {
+      line += ch;
+    }
+  }
 }
 
 void loop() {
   const uint32_t now = millis();
+  pollSerial();
   pollEos(now);
   pollSacn(now);
   bridge.tick(now);

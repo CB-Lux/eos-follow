@@ -39,7 +39,8 @@ _Last updated: 2026-11-19_
 - [x] Follow: tap a cue → zoom with all info (Eos times / notes, spot state carried from earlier cues, all step details, other spots)
 - [x] Follow: spot state panel (left on tablets, strip on phones) while ON – actor + intensity big, size + color small
 - [x] Edit: CHANGE picks what changes from a dropdown (actor / size / color / intensity, several per step); Follow shows only the changes, highlighted
-- [ ] Users: admin (admin/password), light manager, follow-spot users (name only), guests read-only; spot count = users
+- [x] Users: admin (admin/password), light manager, follow-spot users (name only), guests read-only; spot count = users
+- [ ] Change the default admin password on the real bridge
 - [ ] SD card: settings + notes survive a power cycle
 - [ ] Run `tools/fake_eos.py` on a laptop and point the bridge at it: cue list, GOs, levels
 - [ ] 10+ browsers connected at once (phones + laptop), all update live
@@ -132,3 +133,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.7.1 | 2026-11-19 | SD card state in Setup › Status, red warning when notes cannot be saved, save retry every 5 s; tests for show-change loading |
 | v0.7.2 | 2026-11-19 | Fix: files on the SD card were saved empty (0 bytes), so settings, static IP and notes were lost; each write is now checked |
 | v0.8 | 2026-11-19 | Follow: cue zoom + spot state panel (values carried from earlier cues); Edit: CHANGE with "what changes" dropdowns, shown highlighted |
+| v0.9 | 2026-11-19 | Users: admin (password), light managers, follow-spot users (own spot only), read-only guests; spot count = number of users; RESET ADMIN over USB |

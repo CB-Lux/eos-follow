@@ -9,6 +9,7 @@
 #include "model.h"
 #include "osc.h"
 #include "sacn.h"
+#include "sha256.h"
 
 using namespace eos;
 
@@ -98,13 +99,31 @@ static std::vector<OscMessage> drainQueries(Bridge &b) {
   return out;
 }
 
-static HttpResponse call(Bridge &b, const char *method, const std::string &target, const std::string &body = "") {
-  std::string raw = std::string(method) + " " + target + " HTTP/1.1\r\nHost: x\r\nContent-Length: " +
+// Login token used by call() for each bridge (empty = guest).
+static std::map<const Bridge *, std::string> gToken;
+
+static HttpResponse call(Bridge &b, const char *method, const std::string &target, const std::string &body = "",
+                         uint32_t now = 1000) {
+  const std::string &tok = gToken[&b];
+  std::string raw = std::string(method) + " " + target + " HTTP/1.1\r\nHost: x\r\n" +
+                    (tok.empty() ? "" : "X-Eos-Follow-Token: " + tok + "\r\n") + "Content-Length: " +
                     std::to_string(body.size()) + "\r\n\r\n" + body;
   HttpParser p;
   p.feed(reinterpret_cast<const uint8_t *>(raw.data()), raw.size());
   TEST_ASSERT_TRUE(p.state() == HttpParser::State::Done);
-  return b.handle(p.request(), 1000);
+  return b.handle(p.request(), now);
+}
+
+static std::string tokenFrom(const HttpResponse &r) {
+  const size_t a = r.body.find("\"token\":\"");
+  if (a == std::string::npos) return "";
+  return r.body.substr(a + 9, r.body.find('"', a + 9) - a - 9);
+}
+
+static void loginAdmin(Bridge &b) {
+  gToken[&b] = "";
+  gToken[&b] = tokenFrom(call(b, "POST", "/api/login", R"({"admin":"admin","password":"password"})"));
+  TEST_ASSERT_FALSE(gToken[&b].empty());
 }
 
 // ---- OSC / SLIP ------------------------------------------------------------
@@ -342,6 +361,7 @@ void test_bridge_flow() {
   storage.files["/config.json"] = R"({"eosIp":"10.0.0.1","channels":[{"channel":1,"label":"FOH","address":513}]})";
   Bridge b(storage);
   b.begin(0);
+  loginAdmin(b);
   TEST_ASSERT_EQUAL(1, b.universes().size());
   TEST_ASSERT_EQUAL(2, b.universes()[0]);
 
@@ -402,6 +422,7 @@ void test_notes_follow_show() {
   storage.files["/config.json"] = R"({"eosIp":"10.0.0.1"})";
   Bridge b(storage);
   b.begin(0);
+  loginAdmin(b);
   b.eosConnected(0);
   feed(b, OscMessage{"/eos/out/show/name", {OscArg::ofString("Hamlet")}}, 10);
   TEST_ASSERT_EQUAL(200, call(b, "PUT", "/api/notes/cue?key=U10&spot=1",
@@ -420,6 +441,7 @@ void test_save_failure_reported() {
   MemStorage storage;
   Bridge b(storage);
   b.begin(0);
+  loginAdmin(b);
   storage.failWrites = true;
   TEST_ASSERT_EQUAL(200, call(b, "PUT", "/api/notes/cue?key=U10&spot=1", R"({"number":"10","steps":[{"action":"in"}]})").status);
   b.tick(2000);
@@ -435,11 +457,102 @@ void test_save_failure_reported() {
   TEST_ASSERT_TRUE(call(b, "GET", "/api/status").body.find("\"storage\":\"ok\"") != std::string::npos);
 }
 
+void test_sha256() {
+  TEST_ASSERT_EQUAL_STRING("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", sha256Hex("").c_str());
+  TEST_ASSERT_EQUAL_STRING("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", sha256Hex("abc").c_str());
+  TEST_ASSERT_EQUAL_STRING("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+                           sha256Hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq").c_str());
+}
+
+void test_users_and_roles() {
+  MemStorage storage;
+  Bridge b(storage);
+  b.begin(0, 42);
+  const char *notes = R"({"number":"1","steps":[{"action":"in"}]})";
+
+  // Guest: read yes, write no.
+  TEST_ASSERT_EQUAL(200, call(b, "GET", "/api/notes").status);
+  TEST_ASSERT_EQUAL(403, call(b, "PUT", "/api/notes/cue?key=K&spot=1", notes).status);
+  TEST_ASSERT_EQUAL(403, call(b, "PUT", "/api/config", R"({"eosIp":"1.2.3.4"})").status);
+  TEST_ASSERT_TRUE(call(b, "GET", "/api/whoami").body.find("\"guest\"") != std::string::npos);
+
+  // Admin login: wrong password refused, default works. Only the admin edits users.
+  TEST_ASSERT_EQUAL(403, call(b, "POST", "/api/login", R"({"admin":"admin","password":"nope"})").status);
+  loginAdmin(b);
+  const std::string admin = gToken[&b];
+  TEST_ASSERT_EQUAL(200, call(b, "PUT", "/api/users",
+      R"([{"name":"Anna","role":"spot"},{"name":"Ben","role":"spot"},{"name":"Lia","role":"lm"}])").status);
+  TEST_ASSERT_TRUE(b.liveJson().find("\"spotCount\":2") != std::string::npos);
+
+  // The API never shows tokens or the password hash.
+  const std::string pub = call(b, "GET", "/api/config").body;
+  TEST_ASSERT_TRUE(pub.find("token") == std::string::npos);
+  TEST_ASSERT_TRUE(pub.find("adminHash") == std::string::npos);
+  TEST_ASSERT_TRUE(pub.find(admin) == std::string::npos);
+  TEST_ASSERT_TRUE(pub.find("\"defaultPassword\":true") != std::string::npos);
+
+  // Ben = Follow 2: own spot only; config yes, but not the network.
+  gToken[&b] = "";
+  const std::string ben = tokenFrom(call(b, "POST", "/api/login", R"({"user":"Ben"})"));
+  gToken[&b] = ben;
+  TEST_ASSERT_TRUE(call(b, "GET", "/api/whoami").body.find("\"spot\":2") != std::string::npos);
+  TEST_ASSERT_EQUAL(200, call(b, "PUT", "/api/notes/cue?key=K&spot=2", notes).status);
+  TEST_ASSERT_EQUAL(403, call(b, "PUT", "/api/notes/cue?key=K&spot=1", notes).status);
+  TEST_ASSERT_EQUAL(200, call(b, "POST", "/api/spot/next?spot=2").status);
+  TEST_ASSERT_EQUAL(403, call(b, "POST", "/api/spot/next?spot=1").status);
+  TEST_ASSERT_EQUAL(200, call(b, "PUT", "/api/config", R"({"eosIp":"10.0.0.9","dhcp":false,"ip":"1.1.1.1"})").status);
+  TEST_ASSERT_EQUAL_STRING("10.0.0.9", b.config().eosIp.c_str());
+  TEST_ASSERT_TRUE(b.config().dhcp);
+  TEST_ASSERT_EQUAL_STRING("10.101.50.50", b.config().ip.c_str());
+  TEST_ASSERT_EQUAL(403, call(b, "PUT", "/api/users", "[]").status);
+  TEST_ASSERT_EQUAL(403, call(b, "PUT", "/api/backup", "{}").status);
+
+  // Lia (light manager): every spot, but no users.
+  gToken[&b] = "";
+  gToken[&b] = tokenFrom(call(b, "POST", "/api/login", R"({"user":"Lia"})"));
+  TEST_ASSERT_EQUAL(200, call(b, "PUT", "/api/notes/cue?key=K&spot=1", notes).status);
+  TEST_ASSERT_EQUAL(200, call(b, "POST", "/api/spot/next?spot=1").status);
+  TEST_ASSERT_EQUAL(403, call(b, "PUT", "/api/users", "[]").status);
+  TEST_ASSERT_EQUAL(403, call(b, "PUT", "/api/admin", R"({"password":"secret"})").status);
+
+  // Re-saving the users keeps Ben's token; a removed user is logged out.
+  gToken[&b] = admin;
+  TEST_ASSERT_EQUAL(200, call(b, "PUT", "/api/users", R"([{"name":"Ben"},{"name":"Lia","role":"lm"}])").status);
+  gToken[&b] = ben;
+  TEST_ASSERT_TRUE(call(b, "GET", "/api/whoami").body.find("\"spot\":1") != std::string::npos);
+  gToken[&b] = "";
+  TEST_ASSERT_EQUAL(404, call(b, "POST", "/api/login", R"({"user":"Anna"})").status);
+
+  // New admin password: the old one and the old token stop working; settings survive a restart.
+  gToken[&b] = admin;
+  const std::string admin2 = tokenFrom(call(b, "PUT", "/api/admin", R"({"password":"secret"})"));
+  TEST_ASSERT_FALSE(admin2.empty());
+  TEST_ASSERT_TRUE(call(b, "GET", "/api/whoami").body.find("\"guest\"") != std::string::npos);
+  Bridge b2(storage);
+  b2.begin(0, 7);
+  TEST_ASSERT_EQUAL(403, call(b2, "POST", "/api/login", R"({"admin":"admin","password":"password"})").status);
+  TEST_ASSERT_EQUAL(200, call(b2, "POST", "/api/login", R"({"admin":"admin","password":"secret"})").status);
+  TEST_ASSERT_EQUAL(200, call(b2, "POST", "/api/login", R"({"user":"Ben"})").status);
+  b2.resetAdmin();
+  TEST_ASSERT_EQUAL(200, call(b2, "POST", "/api/login", R"({"admin":"admin","password":"password"})").status);
+}
+
+void test_login_lockout() {
+  MemStorage storage;
+  Bridge b(storage);
+  b.begin(0, 1);
+  for (int i = 0; i < 5; ++i)
+    TEST_ASSERT_EQUAL(403, call(b, "POST", "/api/login", R"({"admin":"admin","password":"x"})", 1000).status);
+  TEST_ASSERT_EQUAL(429, call(b, "POST", "/api/login", R"({"admin":"admin","password":"password"})", 2000).status);
+  TEST_ASSERT_EQUAL(200, call(b, "POST", "/api/login", R"({"admin":"admin","password":"password"})", 32000).status);
+}
+
 void test_bridge_patch_fetch() {
   MemStorage storage;
   storage.files["/config.json"] = R"({"eosIp":"10.0.0.1","channels":[{"channel":21}]})";
   Bridge b(storage);
   b.begin(0);
+  loginAdmin(b);
   TEST_ASSERT_EQUAL(503, call(b, "POST", "/api/patch/fetch").status);
   b.eosConnected(0);
   drainQueries(b);
@@ -475,6 +588,9 @@ int main() {
   RUN_TEST(test_config_consoles);
   RUN_TEST(test_bridge_flow);
   RUN_TEST(test_notes_follow_show);
+  RUN_TEST(test_sha256);
+  RUN_TEST(test_users_and_roles);
+  RUN_TEST(test_login_lockout);
   RUN_TEST(test_save_failure_reported);
   RUN_TEST(test_bridge_patch_fetch);
   return UNITY_END();
