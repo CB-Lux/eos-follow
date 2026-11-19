@@ -66,7 +66,7 @@ class SdStorage : public eos::Storage {
   bool available() const override { return ok_; }
 
   bool read(const std::string &path, std::string &out) override {
-    if (readSd(path, out)) return true;
+    if (readSd(path, out) && !out.empty()) return true;  // empty file (written by v0.7.1 and older) = no file
     if (path == kConfigPath && eepromLoadConfig(out)) {
       Serial.println("Settings loaded from EEPROM (no config on SD card)");
       return true;
@@ -97,9 +97,14 @@ class SdStorage : public eos::Storage {
     File f = SD.open(tmp.c_str(), FILE_WRITE_BEGIN);
     if (!f) return false;
     size_t n = f.write(reinterpret_cast<const uint8_t *>(data.data()), data.size());
-    f.truncate();
+    f.truncate(n);  // cut off leftovers of a longer old temp file (truncate() without size empties the file!)
     f.close();
     if (n != data.size()) return false;
+    // Check it really landed on the card before replacing the old file.
+    File check = SD.open(tmp.c_str(), FILE_READ);
+    const bool good = check && check.size() == data.size();
+    if (check) check.close();
+    if (!good) return false;
     SD.remove(path.c_str());
     return SD.rename(tmp.c_str(), path.c_str());
   }

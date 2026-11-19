@@ -31,7 +31,7 @@ _Last updated: 2026-11-19_
 - [x] Flash `eos-follow-teensy41.hex` with the Teensy Loader
 - [~] Serial monitor shows the IP ✅; page opens by IP ✅; `http://eosfollow.local` not yet confirmed
 - [~] DHCP works ✅; the static fallback works without DHCP
-- [ ] Static IP reported not working on the Teensy (SD card in) – needs the serial log at startup to find out why
+- [x] Static IP / settings / notes lost after restart: every SD file was written empty (`truncate()` without size = 0 bytes). Fixed in v0.7.2, writes now verified
 - [x] Eos IP + network settings also stored in EEPROM (backup when the SD card is missing / unreadable)
 - [x] Named consoles: save several (name + IP) and choose one in Setup
 - [x] SD card state visible: Setup › Status (OK / not found / write error, notes file), red "Notes NOT saved" bar; failed saves retried every 5 s
@@ -126,3 +126,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.6.1 | 2026-11-13 | 3D print: 19" 1U rack panel version of the case (3 parts, M3 bolted) |
 | v0.7 | 2026-11-19 | Named consoles (save several, choose one in Setup); Eos IP + network settings backed up in the Teensy EEPROM |
 | v0.7.1 | 2026-11-19 | SD card state in Setup › Status, red warning when notes cannot be saved, save retry every 5 s; tests for show-change loading |
+| v0.7.2 | 2026-11-19 | Fix: files on the SD card were saved empty (0 bytes), so settings, static IP and notes were lost; each write is now checked |
