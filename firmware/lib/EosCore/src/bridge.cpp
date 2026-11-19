@@ -20,6 +20,7 @@ constexpr uint32_t kLiveMinMs = 100;
 constexpr uint32_t kLevelsMinMs = 200;
 constexpr uint32_t kHeartbeatMs = 15000;
 constexpr uint32_t kSaveDelayMs = 1000;
+constexpr uint32_t kSaveRetryMs = 5000;
 
 std::string notesPath(const std::string &show) { return "/shows/" + sanitizeFileName(show) + ".json"; }
 
@@ -79,7 +80,9 @@ void Bridge::tick(uint32_t now) {
   for (uint16_t u : universes()) liveAfter += sacn_.hasData(u);
   if (liveAfter != liveBefore) levelsDirty_ = true;
 
-  if (notesUnsaved_ && now - notesChangedAt_ >= kSaveDelayMs) saveNotes();
+  if (notesUnsaved_ && now - notesChangedAt_ >= kSaveDelayMs &&
+      (saveRetryAt_ == 0 || static_cast<int32_t>(now - saveRetryAt_) >= 0))
+    saveNotes();
 }
 
 // ---- Eos -----------------------------------------------------------------
@@ -307,11 +310,17 @@ void Bridge::loadNotesFor(const std::string &show) {
 }
 
 void Bridge::saveNotes() {
-  if (storage_.write(notesPath(showName_), notes_.toJson())) notesUnsaved_ = false;
+  const bool ok = storage_.write(notesPath(showName_), notes_.toJson());
+  if (ok) notesUnsaved_ = false;
+  saveRetryAt_ = ok ? 0 : (now_ + kSaveRetryMs) | 1;  // 0 = no retry pending  // a broken card is not hammered on every loop pass
+  if (ok != lastSaveOk_) liveDirty_ = true;
+  lastSaveOk_ = ok;
 }
 
 void Bridge::saveConfig() {
-  storage_.write(kConfigPath, config_.toJson());
+  const bool ok = storage_.write(kConfigPath, config_.toJson());
+  if (ok != lastSaveOk_) liveDirty_ = true;
+  lastSaveOk_ = ok;
   ++configVersion_;
   configDirty_ = true;
 }
@@ -322,6 +331,7 @@ std::string Bridge::liveJson() const {
   JsonDocument doc;
   doc["eos"] = config_.eosIp.empty() ? "unconfigured" : (eosConnected_ ? "connected" : "connecting");
   doc["show"] = showName_;
+  doc["saved"] = !(notesUnsaved_ && !lastSaveOk_);
   doc["list"] = displayedList_;
   doc["loading"] = loading_;
   if (hasActive_) {
@@ -554,6 +564,8 @@ HttpResponse Bridge::handleApi(const HttpRequest &req, uint32_t now) {
     doc["firmware"] = kFirmwareVersion;
     doc["uptime"] = now / 1000;
     doc["show"] = showName_;
+    doc["storage"] = !storage_.available() ? "missing" : (lastSaveOk_ ? "ok" : "error");
+    doc["notesFile"] = notesPath(showName_);
     doc["eos"] = eosConnected_ ? "connected" : "disconnected";
     doc["queriesSent"] = sent_;
     doc["queriesRefused"] = refused_;

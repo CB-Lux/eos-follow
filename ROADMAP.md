@@ -34,6 +34,8 @@ _Last updated: 2026-11-19_
 - [ ] Static IP reported not working on the Teensy (SD card in) – needs the serial log at startup to find out why
 - [x] Eos IP + network settings also stored in EEPROM (backup when the SD card is missing / unreadable)
 - [x] Named consoles: save several (name + IP) and choose one in Setup
+- [x] SD card state visible: Setup › Status (OK / not found / write error, notes file), red "Notes NOT saved" bar; failed saves retried every 5 s
+- [ ] Check on the Teensy that Setup › Status shows "SD card OK" and the notes file appears on the card
 - [ ] SD card: settings + notes survive a power cycle
 - [ ] Run `tools/fake_eos.py` on a laptop and point the bridge at it: cue list, GOs, levels
 - [ ] 10+ browsers connected at once (phones + laptop), all update live
@@ -123,3 +125,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.6 | 2026-11-05 | Steps marked "with GO" or "in cue" (Edit tick box, tags in Show / Follow / print / CSV); print details choice; Print button only in Setup |
 | v0.6.1 | 2026-11-13 | 3D print: 19" 1U rack panel version of the case (3 parts, M3 bolted) |
 | v0.7 | 2026-11-19 | Named consoles (save several, choose one in Setup); Eos IP + network settings backed up in the Teensy EEPROM |
+| v0.7.1 | 2026-11-19 | SD card state in Setup › Status, red warning when notes cannot be saved, save retry every 5 s; tests for show-change loading |

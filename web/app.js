@@ -186,6 +186,8 @@ function renderStatus(bridgeLost) {
   dot.className = 'dot ' + cls;
   $('eosText').textContent = text;
   $('showName').textContent = (l && l.show) || 'Eos Follow';
+  // Save failure warning, for everyone except the follow-spot operator screens.
+  $('saveWarn').hidden = !(l && !bridgeLost && l.saved === false && S.view !== 'follow');
 }
 
 // ---- Show view -------------------------------------------------------------
@@ -822,6 +824,7 @@ function renderSetup() {
     </div>
     <div class="section">
       <h2>${t('Files &amp; print')}</h2>
+      <p>${t('Every change in Edit is saved automatically. When Eos loads a show, the bridge loads that show\'s notes.')}</p>
       <p>${t('Notes are stored on the bridge\'s SD card, one file per Eos show. Save a copy before each show. On a phone or tablet, pick the USB stick in the save / open dialog (Files app).')}</p>
       <h3>${t('Notes')}</h3>
       <div class="edit-bar">
@@ -967,6 +970,8 @@ async function refreshStatus() {
       <dt>${t('Uptime')}</dt><dd>${uptime}</dd>
       <dt>Eos</dt><dd>${esc(t(s.eos))}</dd>
       <dt>${t('Show')}</dt><dd>${esc(s.show) || '–'}</dd>
+      <dt>${t('SD card')}</dt><dd>${s.storage === 'ok' ? t('OK') + ' ✓' : s.storage === 'missing' ? t('not found') + ' ✗' : t('write error') + ' ✗'}</dd>
+      <dt>${t('Notes file')}</dt><dd>${esc(s.notesFile || '–')}</dd>
       <dt>${t('Queries sent')}</dt><dd>${s.queriesSent} (${t('read-only')})</dd>
       <dt>${t('Refused')}</dt><dd>${s.queriesRefused}</dd>
       <dt>sACN</dt><dd>${(s.universes || []).map((u) => `U${u.universe} ${u.live ? '✓' : '✗'}`).join('  ') || '–'}</dd>`;
@@ -1245,6 +1250,7 @@ function setView(view, push = true) {
   S.view = view;
   document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
+  $('saveWarn').hidden = !(S.live && S.live.saved === false && view !== 'follow');
   if (push) history.replaceState(null, '', view === 'follow' ? `#follow/${S.spot < 0 ? 'all' : S.spot + 1}` : '#' + view);
   if (view === 'show') { S.lastActiveKey = null; renderLiveCue(); }
   if (view === 'follow') { S.followSig = S.followScrolled = ''; renderFollow(); }

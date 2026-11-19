@@ -63,7 +63,7 @@ class SdStorage : public eos::Storage {
     if (ok_ && !SD.exists("/shows")) SD.mkdir("/shows");
     return ok_;
   }
-  bool ok() const { return ok_; }
+  bool available() const override { return ok_; }
 
   bool read(const std::string &path, std::string &out) override {
     if (readSd(path, out)) return true;

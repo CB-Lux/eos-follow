@@ -15,7 +15,7 @@
 
 namespace eos {
 
-constexpr const char *kFirmwareVersion = "0.7.0";
+constexpr const char *kFirmwareVersion = "0.7.1";
 constexpr uint16_t kEosTcpPort = 3037;
 
 class Storage {
@@ -24,6 +24,8 @@ class Storage {
   virtual bool read(const std::string &path, std::string &out) = 0;
   // Must replace the file atomically (write temp, then rename).
   virtual bool write(const std::string &path, const std::string &data) = 0;
+  // False when there is no medium (e.g. no SD card found at startup).
+  virtual bool available() const { return true; }
 };
 
 class Bridge {
@@ -118,6 +120,8 @@ class Bridge {
   uint32_t cuesVersion_ = 1, notesVersion_ = 1, configVersion_ = 1, connectionVersion_ = 1;
   bool liveDirty_ = true, levelsDirty_ = true, cuesDirty_ = false, notesDirty_ = false, configDirty_ = false;
   bool notesUnsaved_ = false;
+  bool lastSaveOk_ = true;        // result of the last notes/config write
+  uint32_t saveRetryAt_ = 0;      // after a failed notes write, don't retry before this
   uint32_t notesChangedAt_ = 0, lastLive_ = 0, lastLevels_ = 0, lastHeartbeat_ = 0, now_ = 0;
 };
 

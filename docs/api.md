@@ -17,7 +17,7 @@ On connect: `live` and `levels` snapshots. Then:
 
 `live`:
 ```json
-{"eos":"connected|connecting|unconfigured","show":"Hamlet","list":1,"loading":false,
+{"eos":"connected|connecting|unconfigured","show":"Hamlet","saved":true,"list":1,"loading":false,
  "active":{"list":1,"number":"12","key":"<uid>","progress":0.62} | null,
  "pending":{"list":1,"number":"13","key":"<uid>"} | null,
  "activeText":"1/12 Ghost appears 5 62%","pendingText":"1/13 ...",
@@ -25,6 +25,7 @@ On connect: `live` and `levels` snapshots. Then:
  "versions":{"cues":2,"notes":5,"config":3},
  "queries":{"sent":120,"refused":0}}
 ```
+`saved` is false while notes have changes that could not be written (SD card problem; retried every 5 s).
 
 ## Endpoints
 
@@ -42,7 +43,7 @@ On connect: `live` and `levels` snapshots. Then:
 | POST | `/api/patch/fetch` | | asks Eos (`/eos/get/patch/<ch>`) for every configured channel's address |
 | GET | `/api/backup` | | notes file download |
 | PUT | `/api/backup` | notes file | replaces all notes of the current show |
-| GET | `/api/status` | | firmware, uptime, Eos, queries sent/refused, sACN universes |
+| GET | `/api/status` | | firmware, uptime, Eos, `storage` (`ok`/`missing`/`error`), `notesFile`, queries sent/refused, sACN universes |
 | GET | `/api/debug/osc` | | last 100 messages received from Eos (pings left out), `"<ms> <address> <type>:<value> …"` |
 
 Cue **key** = Eos cue UID (stable when cues are renumbered), or `"list/number"` if Eos sent no UID.

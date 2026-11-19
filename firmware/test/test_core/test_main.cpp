@@ -62,6 +62,8 @@ static std::vector<uint8_t> sacnPacket(uint16_t universe, uint8_t priority, uint
 class MemStorage : public Storage {
  public:
   std::map<std::string, std::string> files;
+  bool failWrites = false;
+  int writes = 0;
   bool read(const std::string &path, std::string &out) override {
     auto it = files.find(path);
     if (it == files.end()) return false;
@@ -69,6 +71,8 @@ class MemStorage : public Storage {
     return true;
   }
   bool write(const std::string &path, const std::string &data) override {
+    ++writes;
+    if (failWrites) return false;
     files[path] = data;
     return true;
   }
@@ -389,6 +393,48 @@ void test_bridge_flow() {
   TEST_ASSERT_EQUAL(1, b.queriesRefused());
 }
 
+static bool notesHave(Bridge &b, const char *text) {
+  return call(b, "GET", "/api/notes").body.find(text) != std::string::npos;
+}
+
+void test_notes_follow_show() {
+  MemStorage storage;
+  storage.files["/config.json"] = R"({"eosIp":"10.0.0.1"})";
+  Bridge b(storage);
+  b.begin(0);
+  b.eosConnected(0);
+  feed(b, OscMessage{"/eos/out/show/name", {OscArg::ofString("Hamlet")}}, 10);
+  TEST_ASSERT_EQUAL(200, call(b, "PUT", "/api/notes/cue?key=U10&spot=1",
+                              R"({"number":"10","steps":[{"action":"note","text":"GhostLight"}]})").status);
+  b.tick(3000);  // saved automatically after the 1 s debounce
+  TEST_ASSERT_TRUE(storage.files["/shows/Hamlet.json"].find("GhostLight") != std::string::npos);
+
+  // Eos loads another show: its own (empty) notes; back to Hamlet: its notes again.
+  feed(b, OscMessage{"/eos/out/show/name", {OscArg::ofString("Macbeth")}}, 4000);
+  TEST_ASSERT_FALSE(notesHave(b, "GhostLight"));
+  feed(b, OscMessage{"/eos/out/show/name", {OscArg::ofString("Hamlet")}}, 5000);
+  TEST_ASSERT_TRUE(notesHave(b, "GhostLight"));
+}
+
+void test_save_failure_reported() {
+  MemStorage storage;
+  Bridge b(storage);
+  b.begin(0);
+  storage.failWrites = true;
+  TEST_ASSERT_EQUAL(200, call(b, "PUT", "/api/notes/cue?key=U10&spot=1", R"({"number":"10","steps":[{"action":"in"}]})").status);
+  b.tick(2000);
+  const int after = storage.writes;
+  for (uint32_t t = 2001; t < 2100; ++t) b.tick(t);  // no write on every loop pass
+  TEST_ASSERT_EQUAL(after, storage.writes);
+  TEST_ASSERT_TRUE(b.liveJson().find("\"saved\":false") != std::string::npos);
+  TEST_ASSERT_TRUE(call(b, "GET", "/api/status").body.find("\"storage\":\"error\"") != std::string::npos);
+
+  storage.failWrites = false;  // card works again: the retry saves it
+  b.tick(8000);
+  TEST_ASSERT_TRUE(b.liveJson().find("\"saved\":true") != std::string::npos);
+  TEST_ASSERT_TRUE(call(b, "GET", "/api/status").body.find("\"storage\":\"ok\"") != std::string::npos);
+}
+
 void test_bridge_patch_fetch() {
   MemStorage storage;
   storage.files["/config.json"] = R"({"eosIp":"10.0.0.1","channels":[{"channel":21}]})";
@@ -428,6 +474,8 @@ int main() {
   RUN_TEST(test_http_parser);
   RUN_TEST(test_config_consoles);
   RUN_TEST(test_bridge_flow);
+  RUN_TEST(test_notes_follow_show);
+  RUN_TEST(test_save_failure_reported);
   RUN_TEST(test_bridge_patch_fetch);
   return UNITY_END();
 }
