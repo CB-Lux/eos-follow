@@ -25,6 +25,8 @@ constexpr uint32_t kLevelsMinMs = 200;
 constexpr uint32_t kHeartbeatMs = 15000;
 constexpr uint32_t kSaveDelayMs = 1000;
 constexpr uint32_t kSaveRetryMs = 5000;
+constexpr uint32_t kFirmwareIdleMs = 60000;   // upload given up after this long without a chunk
+constexpr uint32_t kInstallDelayMs = 1500;    // time for the "rebooting" reply to reach the browser
 
 std::string notesPath(const std::string &show) { return "/shows/" + sanitizeFileName(show) + ".json"; }
 
@@ -86,6 +88,10 @@ void Bridge::tick(uint32_t now) {
   for (uint16_t u : universes()) liveAfter += sacn_.hasData(u);
   if (liveAfter != liveBefore) levelsDirty_ = true;
 
+  if (fwState_ == FwState::Receiving && now - fwActivity_ > kFirmwareIdleMs) {  // upload stopped half-way
+    updater_->abort();
+    fwState_ = FwState::Idle;
+  }
   if (notesUnsaved_ && now - notesChangedAt_ >= kSaveDelayMs &&
       (saveRetryAt_ == 0 || static_cast<int32_t>(now - saveRetryAt_) >= 0))
     saveNotes();
@@ -475,6 +481,78 @@ HttpResponse Bridge::handleAuth(const HttpRequest &req, const Caller &who, uint3
   return HttpResponse::error(404, "unknown API call");
 }
 
+// ---- Firmware update -------------------------------------------------------
+
+bool Bridge::installDue(uint32_t now) {
+  if (fwState_ != FwState::Ready || !installAt_ || static_cast<int32_t>(now - installAt_) < 0) return false;
+  installAt_ = 0;
+  if (notesUnsaved_) saveNotes();  // nothing typed in the last second gets lost
+  return true;
+}
+
+HttpResponse Bridge::handleFirmware(const HttpRequest &req, const Caller &who, uint32_t now) {
+  const std::string &p = req.path;
+  const bool get = req.method == "GET";
+  std::string error;
+  auto state = [&] {
+    JsonDocument doc;
+    doc["supported"] = updater_ != nullptr;
+    doc["version"] = kFirmwareVersion;
+    doc["state"] = fwState_ == FwState::Idle ? "idle" : fwState_ == FwState::Receiving ? "receiving" : "ready";
+    doc["next"] = fwNext_;
+    std::string out;
+    serializeJson(doc, out);
+    return HttpResponse::json(out);
+  };
+  if (who.role != Role::Admin) return HttpResponse::error(403, "not allowed");
+  if (p == "/api/firmware" && get) return state();
+  if (get) return HttpResponse::error(405, "use POST");
+  if (!updater_) return HttpResponse::error(501, "no firmware update on this bridge");
+  if (fwState_ == FwState::Ready) return HttpResponse::error(409, "installing – the bridge restarts");
+
+  if (p == "/api/firmware/begin") {
+    JsonDocument doc;
+    deserializeJson(doc, req.body);
+    const long size = doc["size"] | 0L;
+    if (size <= 0 || size > 8L * 1024 * 1024) return HttpResponse::error(400, "bad size");
+    if (fwState_ == FwState::Receiving) updater_->abort();
+    fwState_ = FwState::Idle;
+    if (!updater_->begin(static_cast<size_t>(size), error)) return HttpResponse::error(400, error);
+    fwState_ = FwState::Receiving;
+    fwNext_ = 0;
+    fwActivity_ = now;
+    return state();
+  }
+  if (p == "/api/firmware/abort") {
+    if (fwState_ == FwState::Receiving) updater_->abort();
+    fwState_ = FwState::Idle;
+    return state();
+  }
+  if (fwState_ != FwState::Receiving) return HttpResponse::error(409, "no upload started");
+  if (p == "/api/firmware/chunk") {
+    if (req.param("n") != std::to_string(fwNext_)) return HttpResponse::error(409, "expected chunk " + std::to_string(fwNext_));
+    if (!updater_->chunk(req.body, error)) {
+      updater_->abort();
+      fwState_ = FwState::Idle;
+      return HttpResponse::error(400, error);
+    }
+    ++fwNext_;
+    fwActivity_ = now;
+    return state();
+  }
+  if (p == "/api/firmware/finish") {
+    if (!updater_->finish(error)) {
+      updater_->abort();
+      fwState_ = FwState::Idle;
+      return HttpResponse::error(400, error);
+    }
+    fwState_ = FwState::Ready;
+    installAt_ = (now + kInstallDelayMs) | 1;
+    return HttpResponse::json("{\"rebooting\":true}");
+  }
+  return HttpResponse::error(404, "unknown API call");
+}
+
 // ---- Storage -------------------------------------------------------------
 
 void Bridge::loadNotesFor(const std::string &show) {
@@ -659,6 +737,7 @@ HttpResponse Bridge::handleApi(const HttpRequest &req, uint32_t now) {
   auto mayChangeSpot = [&](int spot) { return manager || (who.role == Role::Spot && who.spot == spot); };
 
   if (p == "/api/whoami" || p == "/api/login" || p == "/api/users" || p == "/api/admin") return handleAuth(req, who, now);
+  if (p.compare(0, 13, "/api/firmware") == 0) return handleFirmware(req, who, now);
   if (p == "/api/state" && get) return HttpResponse::json(liveJson());
   if (p == "/api/cues" && get) return HttpResponse::json(cuesJson());
   if (p == "/api/levels" && get) return HttpResponse::json(levelsJson());

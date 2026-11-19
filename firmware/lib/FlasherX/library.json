@@ -1,0 +1,7 @@
+{
+  "name": "FlasherX",
+  "version": "0.0.0-eosfollow",
+  "description": "Flash buffer and Intel hex parsing for firmware updates (vendored from joepasquariello/FlasherX, public domain)",
+  "platforms": "teensy",
+  "frameworks": "arduino"
+}

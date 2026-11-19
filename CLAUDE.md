@@ -57,6 +57,8 @@ CI (`.github/workflows/build.yml`, ubuntu) runs the tests and both builds. It pu
   - Inputs: `eosConnected/eosPacket/eosDisconnected`, `sacnPacket`, `handle(HttpRequest)`, `tick`.
   - Outputs: `nextQuery` (SLIP frames to Eos), `nextEvent` (SSE chunks), `universes()` + `connectionVersion()` (multicast joins), `config().eosIp`.
   - Files go through the `Storage` interface: `/config.json` and `/shows/<show>.json`.
+  - Firmware updates go through the `FirmwareUpdater` interface (Teensy: `TeensyUpdater` in `main.cpp` with the
+    vendored `lib/FlasherX`, whose `FLASH_RESERVE` = 256 KB protects the EEPROM; PC: `--test-update` stand-in).
 - **Platform layers** only move bytes. `firmware/src/teensy/main.cpp` uses QNEthernet, SD and mDNS
   `eosfollow`, and serves gzipped assets from `web_assets.h`, which `scripts/embed_web.py` generates in the build dir.
   `firmware/src/host/main.cpp` uses POSIX `poll()` and serves `../web` from disk. The `build_src_filter`

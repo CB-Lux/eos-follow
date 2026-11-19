@@ -37,6 +37,26 @@ Phones and tablets connect through the show network's Wi-Fi access point.
 2. Install the free [Teensy Loader](https://www.pjrc.com/teensy/loader.html) (Windows / Mac / Linux).
 3. Connect the Teensy by USB, open the `.hex` file in Teensy Loader, then press the button on the Teensy.
 
+## Updating (from v0.10 on, no USB needed)
+
+Notes, settings, users and the EEPROM copy stay. The web UI is inside the firmware and updates with it.
+
+- **From a browser** (phone, tablet, laptop on the same network): download `eos-follow-teensy41.hex` from the
+  release, log in as admin, then **Setup › Firmware update** › choose the file › **Update**. The bridge checks
+  the whole file first (hex checksums, built for Teensy 4.1, contains the Eos Follow ID). Only then does it
+  copy it over the old program and restart (about 30 s). The page reloads by itself.
+- **From the SD card:** copy the file to the card as `eos-follow.hex` and restart the bridge. Afterwards the
+  file is renamed to `eos-follow.hex.done`, or to `eos-follow.hex.bad` if it was refused. The serial monitor
+  says why.
+- **If something goes wrong:** a refused or interrupted upload changes nothing, and the old firmware keeps
+  running. Only a power cut during the few seconds of copying can leave the Teensy without a program. Then
+  flash once by USB with Teensy Loader, as above. Do the first update with the cable within reach.
+- A bridge older than v0.10 must be flashed by USB once.
+
+How it works: the new firmware is buffered in the free flash above the program (below the 256 KB EEPROM
+area), using the public-domain [FlasherX](https://github.com/joepasquariello/FlasherX) code in
+`firmware/lib/FlasherX`.
+
 ## First start
 
 1. Plug in Ethernet + power. The bridge uses DHCP. Without DHCP it falls back to **10.101.50.50 / 255.255.0.0**

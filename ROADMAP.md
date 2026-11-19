@@ -103,7 +103,8 @@ Setup: Eos OSC enabled, TCP format 1.1 (port 3037); sACN output on.
 - [ ] Try print / PDF and save / load files on iPad Safari and Android Chrome (USB stick via Files app)
 - [ ] Timed steps (e.g. +12 s after GO) as an option
 - [ ] Optional PIN for Edit/Setup
-- [ ] Firmware update over the network (no USB)
+- [x] Firmware update over the network (no USB): Setup › Firmware update, or `eos-follow.hex` on the SD card
+- [ ] First real browser update on the Teensy (with the USB cable within reach)
 
 ## Phase 4 – Show use
 - [ ] Tag `v1.0` → permanent release
@@ -134,3 +135,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.7.2 | 2026-11-19 | Fix: files on the SD card were saved empty (0 bytes), so settings, static IP and notes were lost; each write is now checked |
 | v0.8 | 2026-11-19 | Follow: cue zoom + spot state panel (values carried from earlier cues); Edit: CHANGE with "what changes" dropdowns, shown highlighted |
 | v0.9 | 2026-11-19 | Users: admin (password), light managers, follow-spot users (own spot only), read-only guests; spot count = number of users; RESET ADMIN over USB |
+| v0.10 | 2026-11-19 | Firmware update from the browser (Setup, admin) or from the SD card – no USB needed after this version |

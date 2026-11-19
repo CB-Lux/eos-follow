@@ -280,6 +280,31 @@ const TR = {
   'The two passwords are not the same': ['Die beiden Passwörter sind nicht gleich', 'Les deux mots de passe sont différents'],
   'At most 10 follow-spot users': ['Höchstens 10 Verfolger-Benutzer', '10 utilisateurs de poursuite au maximum'],
   'At most 4 light managers': ['Höchstens 4 Lichtverantwortliche', '4 régisseurs lumière au maximum'],
+
+  // Firmware update
+  'Firmware update': ['Firmware-Update', 'Mise à jour du firmware'],
+  'Installed: {v}': ['Installiert: {v}', 'Installé : {v}'],
+  'Download the latest version (eos-follow-teensy41.hex)': ['Neueste Version herunterladen (eos-follow-teensy41.hex)', 'Télécharger la dernière version (eos-follow-teensy41.hex)'],
+  'Pick the .hex file and press Update. Notes, settings and users stay. The bridge restarts by itself (about 30 s).': [
+    'Die .hex-Datei wählen und Update drücken. Schritte, Einstellungen und Benutzer bleiben. Die Bridge startet von selbst neu (ca. 30 s).',
+    'Choisissez le fichier .hex et appuyez sur Mettre à jour. Étapes, réglages et utilisateurs sont conservés. Le bridge redémarre tout seul (env. 30 s).'],
+  'Choose .hex file…': ['.hex-Datei wählen…', 'Choisir le fichier .hex…'],
+  'Update': ['Update', 'Mettre à jour'],
+  'Also possible without a browser: copy the file to the SD card as eos-follow.hex and restart the bridge.': [
+    'Geht auch ohne Browser: die Datei als eos-follow.hex auf die SD-Karte kopieren und die Bridge neu starten.',
+    'Possible aussi sans navigateur : copiez le fichier sur la carte SD sous le nom eos-follow.hex et redémarrez le bridge.'],
+  'This bridge runs on a PC: replace the program file to update it.': ['Diese Bridge läuft auf einem PC: zum Aktualisieren die Programmdatei ersetzen.', 'Ce bridge tourne sur un PC : remplacez le fichier du programme pour le mettre à jour.'],
+  '{file} is not a complete .hex firmware file.': ['{file} ist keine vollständige .hex-Firmwaredatei.', '{file} n’est pas un fichier firmware .hex complet.'],
+  'Update firmware': ['Firmware aktualisieren', 'Mettre à jour le firmware'],
+  'The bridge installs the new firmware and restarts. Follow screens stop for about 30 s.': ['Die Bridge installiert die neue Firmware und startet neu. Die Verfolger-Bildschirme stehen ca. 30 s still.', 'Le bridge installe le nouveau firmware et redémarre. Les écrans de poursuite s’arrêtent env. 30 s.'],
+  'Do not unplug the bridge until it is back.': ['Die Bridge nicht ausstecken, bis sie wieder da ist.', 'Ne débranchez pas le bridge avant son retour.'],
+  'Preparing…': ['Vorbereiten…', 'Préparation…'],
+  'Sending {n} %': ['Senden {n} %', 'Envoi {n} %'],
+  'Checking…': ['Prüfen…', 'Vérification…'],
+  'Update refused: {err}. The old firmware keeps running.': ['Update abgelehnt: {err}. Die alte Firmware läuft weiter.', 'Mise à jour refusée : {err}. L’ancien firmware continue de fonctionner.'],
+  'Installing – do not unplug. The bridge restarts…': ['Installieren – nicht ausstecken. Die Bridge startet neu…', 'Installation – ne pas débrancher. Le bridge redémarre…'],
+  'Updated: {from} → {to}. Reloading…': ['Aktualisiert: {from} → {to}. Seite wird neu geladen…', 'Mis à jour : {from} → {to}. Rechargement…'],
+  'The bridge has not come back. Check its power, or flash it by USB (Teensy Loader).': ['Die Bridge ist nicht zurück. Strom prüfen oder per USB flashen (Teensy Loader).', 'Le bridge n’est pas revenu. Vérifiez l’alimentation ou flashez-le en USB (Teensy Loader).'],
 };
 
 function loadLang() {

@@ -1,7 +1,9 @@
 // Eos Follow bridge for a PC / Mac / Raspberry Pi (POSIX sockets).
 // Same logic as the Teensy firmware; used for local testing and as an alternative host.
 //
-//   .pio/build/host/program [--port 8080] [--web ../web] [--data ./bridge-data] [--reset-admin]
+//   .pio/build/host/program [--port 8080] [--web ../web] [--data ./bridge-data] [--reset-admin] [--test-update]
+// --test-update (development): accepts firmware uploads like the Teensy (hex checksums, Eos Follow ID) and
+// "installs" by restarting this program, to test the browser update flow without hardware.
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -187,13 +189,53 @@ class EosLink {
 
 }  // namespace
 
+// Test stand-in for the Teensy updater: checks the hex like the Teensy, then restarts this program.
+class TestUpdater : public eos::FirmwareUpdater {
+ public:
+  bool begin(size_t, std::string &) override { bytes_.clear(); eof_ = false; lines_ = 0; return true; }
+  bool chunk(const std::string &text, std::string &error) override {
+    size_t pos = 0;
+    while (pos < text.size()) {
+      size_t end = text.find('\n', pos);
+      if (end == std::string::npos) end = text.size();
+      std::string l = text.substr(pos, end - pos);
+      pos = end + 1;
+      while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
+      if (l.empty()) continue;
+      ++lines_;
+      if (eof_ || l[0] != ':' || l.size() < 11 || (l.size() - 1) % 2) { error = "bad hex line " + std::to_string(lines_); return false; }
+      std::vector<unsigned> b;
+      for (size_t i = 1; i + 1 < l.size(); i += 2) b.push_back(std::stoul(l.substr(i, 2), nullptr, 16));
+      unsigned sum = 0;
+      for (unsigned x : b) sum += x;
+      if ((sum & 0xFF) != 0 || b.size() != b[0] + 5u) { error = "bad hex line " + std::to_string(lines_); return false; }
+      if (b[3] == 0) for (unsigned i = 0; i < b[0]; ++i) bytes_.push_back(static_cast<char>(b[4 + i]));
+      if (b[3] == 1) eof_ = true;
+    }
+    return true;
+  }
+  bool finish(std::string &error) override {
+    if (!eof_) { error = "file incomplete (no end record)"; return false; }
+    if (bytes_.find("EOSFOLLOW-FW-T41") == std::string::npos) { error = "this is not an Eos Follow firmware"; return false; }
+    std::printf("Test update: %d lines, %zu bytes OK – restarting\n", lines_, bytes_.size());
+    return true;
+  }
+  void abort() override { bytes_.clear(); }
+
+ private:
+  std::string bytes_;
+  bool eof_ = false;
+  int lines_ = 0;
+};
+
 int main(int argc, char **argv) {
   int port = 8080;
   std::string webDir = "../web", dataDir = "./bridge-data";
-  bool resetAdmin = false;
+  bool resetAdmin = false, testUpdate = false;
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
     if (a == "--reset-admin") resetAdmin = true;
+    else if (a == "--test-update") testUpdate = true;
     else if (i + 1 < argc && a == "--port") port = std::atoi(argv[++i]);
     else if (i + 1 < argc && a == "--web") webDir = argv[++i];
     else if (i + 1 < argc && a == "--data") dataDir = argv[++i];
@@ -201,7 +243,8 @@ int main(int argc, char **argv) {
   signal(SIGPIPE, SIG_IGN);
 
   FileStorage storage(dataDir);
-  Bridge bridge(storage);
+  TestUpdater testUpdater;
+  Bridge bridge(storage, testUpdate ? &testUpdater : nullptr);
   std::random_device rd;
   bridge.begin(millisNow(), (uint64_t(rd()) << 32) ^ rd());
   if (resetAdmin) {
@@ -270,6 +313,13 @@ int main(int argc, char **argv) {
 
     eos.poll(bridge, now);
     bridge.tick(now);
+    if (bridge.installDue(now)) {  // --test-update: "install" = start this program again
+      std::fflush(stdout);
+      for (int fd = 3; fd < 1024; ++fd) close(fd);
+      execv("/proc/self/exe", argv);
+      std::perror("restart failed");
+      return 1;
+    }
 
     // New HTTP connections.
     for (;;) {

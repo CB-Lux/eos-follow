@@ -547,6 +547,79 @@ void test_login_lockout() {
   TEST_ASSERT_EQUAL(200, call(b, "POST", "/api/login", R"({"admin":"admin","password":"password"})", 32000).status);
 }
 
+class FakeUpdater : public FirmwareUpdater {
+ public:
+  std::string got;
+  bool okFinish = true;
+  int aborts = 0;
+  bool begin(size_t, std::string &) override { got.clear(); return true; }
+  bool chunk(const std::string &lines, std::string &error) override {
+    if (lines.empty() || lines[0] != ':') { error = "bad hex line"; return false; }
+    got += lines;
+    return true;
+  }
+  bool finish(std::string &error) override {
+    if (!okFinish) error = "not an Eos Follow firmware";
+    return okFinish;
+  }
+  void abort() override { ++aborts; }
+};
+
+void test_firmware_update() {
+  MemStorage storage;
+  FakeUpdater up;
+  Bridge b(storage, &up);
+  b.begin(0, 3);
+
+  // Admin only.
+  TEST_ASSERT_EQUAL(403, call(b, "GET", "/api/firmware").status);
+  TEST_ASSERT_EQUAL(403, call(b, "POST", "/api/firmware/begin", R"({"size":100})").status);
+  loginAdmin(b);
+  TEST_ASSERT_TRUE(call(b, "GET", "/api/firmware").body.find("\"supported\":true") != std::string::npos);
+
+  // Chunks in order only; finish → install 1.5 s later, once.
+  TEST_ASSERT_EQUAL(409, call(b, "POST", "/api/firmware/chunk?n=0", ":00").status);
+  TEST_ASSERT_EQUAL(200, call(b, "POST", "/api/firmware/begin", R"({"size":100})", 1000).status);
+  TEST_ASSERT_EQUAL(200, call(b, "POST", "/api/firmware/chunk?n=0", ":10\n", 1000).status);
+  TEST_ASSERT_EQUAL(409, call(b, "POST", "/api/firmware/chunk?n=0", ":10\n", 1000).status);
+  TEST_ASSERT_EQUAL(200, call(b, "POST", "/api/firmware/chunk?n=1", ":00000001FF\n", 1000).status);
+  TEST_ASSERT_EQUAL(200, call(b, "POST", "/api/firmware/finish", "", 1000).status);
+  TEST_ASSERT_FALSE(b.installDue(2000));
+  TEST_ASSERT_TRUE(b.installDue(2600));
+  TEST_ASSERT_FALSE(b.installDue(2700));
+  TEST_ASSERT_EQUAL_STRING(":10\n:00000001FF\n", up.got.c_str());
+
+  // A wrong file: refused, aborted, nothing installed.
+  MemStorage s2;
+  FakeUpdater up2;
+  up2.okFinish = false;
+  Bridge b2(s2, &up2);
+  b2.begin(0, 4);
+  loginAdmin(b2);
+  TEST_ASSERT_EQUAL(200, call(b2, "POST", "/api/firmware/begin", R"({"size":10})").status);
+  TEST_ASSERT_EQUAL(400, call(b2, "POST", "/api/firmware/chunk?n=0", "garbage").status);
+  TEST_ASSERT_EQUAL(1, up2.aborts);
+  TEST_ASSERT_EQUAL(200, call(b2, "POST", "/api/firmware/begin", R"({"size":10})").status);
+  TEST_ASSERT_EQUAL(400, call(b2, "POST", "/api/firmware/finish").status);
+  TEST_ASSERT_EQUAL(2, up2.aborts);
+  TEST_ASSERT_FALSE(b2.installDue(100000));
+
+  // An upload that stops half-way is given up after 60 s.
+  TEST_ASSERT_EQUAL(200, call(b2, "POST", "/api/firmware/begin", R"({"size":10})", 1000).status);
+  b2.tick(30000);
+  TEST_ASSERT_EQUAL(2, up2.aborts);
+  b2.tick(62000);
+  TEST_ASSERT_EQUAL(3, up2.aborts);
+
+  // A bridge without updater (PC program) says so.
+  MemStorage s3;
+  Bridge b3(s3);
+  b3.begin(0, 5);
+  loginAdmin(b3);
+  TEST_ASSERT_TRUE(call(b3, "GET", "/api/firmware").body.find("\"supported\":false") != std::string::npos);
+  TEST_ASSERT_EQUAL(501, call(b3, "POST", "/api/firmware/begin", R"({"size":10})").status);
+}
+
 void test_bridge_patch_fetch() {
   MemStorage storage;
   storage.files["/config.json"] = R"({"eosIp":"10.0.0.1","channels":[{"channel":21}]})";
@@ -591,6 +664,7 @@ int main() {
   RUN_TEST(test_sha256);
   RUN_TEST(test_users_and_roles);
   RUN_TEST(test_login_lockout);
+  RUN_TEST(test_firmware_update);
   RUN_TEST(test_save_failure_reported);
   RUN_TEST(test_bridge_patch_fetch);
   return UNITY_END();

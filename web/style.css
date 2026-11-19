@@ -423,3 +423,6 @@ dialog#fileDialog::backdrop { background: rgba(0, 0, 0, 0.6); }
   .tabs { order: 2; }
   .who-btn { min-height: 32px; padding: 0 10px; font-size: 13px; max-width: 120px; }
 }
+.fw-progress { margin: 4px 0; height: 10px; }
+.fw-progress.fw-busy div { width: 100% !important; animation: fwpulse 1.2s ease-in-out infinite; }
+@keyframes fwpulse { 50% { opacity: 0.4; } }

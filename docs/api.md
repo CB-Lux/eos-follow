@@ -41,7 +41,7 @@ Send the token from `/api/login` as header `X-Eos-Follow-Token`. No token = gues
 | `PUT /api/config` | – | ✓, network fields kept | ✓, network kept | ✓ |
 | `POST /api/patch/fetch`, `/api/cues/refresh` | – | ✓ | ✓ | ✓ |
 | `PUT /api/backup` | – | – | ✓ | ✓ |
-| `PUT /api/users`, `PUT /api/admin` | – | – | – | ✓ |
+| `PUT /api/users`, `PUT /api/admin`, `/api/firmware…` | – | – | – | ✓ |
 
 Refused → 403 `{"error":"not allowed"}`.
 
@@ -51,6 +51,16 @@ Refused → 403 `{"error":"not allowed"}`.
 | GET | `/api/whoami` | | `{"role":"guest|spot|lm|admin","name","spot?"}` |
 | PUT | `/api/users` | `[{"name","role":"spot|lm"}]` (≤ 10 spot, ≤ 4 lm; spot users in spot order) | public config; a user keeps their token while the name stays |
 | PUT | `/api/admin` | `{"name?","password?"}` (≥ 4 chars) | `{"token","name"}` – a new password gives a new admin token |
+
+Firmware update (admin, Teensy only; the PC bridge answers `supported:false` / 501):
+
+| method | path | body | result |
+|---|---|---|---|
+| GET | `/api/firmware` | | `{"supported","version","state":"idle|receiving|ready","next"}` |
+| POST | `/api/firmware/begin` | `{"size":<hex text length>}` | erases the flash buffer |
+| POST | `/api/firmware/chunk?n=0,1,…` | ≤ 256 KB of whole Intel hex lines | 409 if `n` is not the next one; a bad line aborts |
+| POST | `/api/firmware/finish` | | checks EOF, address range and the ID `EOSFOLLOW-FW-T41`, then `{"rebooting":true}`; installs 1.5 s later |
+| POST | `/api/firmware/abort` | | forget the upload (also after 60 s without a chunk) |
 
 Default admin: `admin` / `password` (`defaultPassword: true` in `/api/config` until changed). Forgotten: USB serial
 `RESET ADMIN` (Teensy) or `--reset-admin` (PC bridge). `GET /api/config` never contains tokens or the password hash

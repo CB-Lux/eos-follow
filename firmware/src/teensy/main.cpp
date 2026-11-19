@@ -7,9 +7,16 @@
 #include <Entropy.h>
 #include <SD.h>
 
+#include <cstring>
 #include <memory>
 
+extern "C" {
+#include "FlashTxx.h"
+}
+#include "FXUtil.h"
 #include "bridge.h"
+
+extern "C" char _flashimagelen;  // linker symbol: size of the running program (its address is the value)
 #include "web_assets.h"
 
 using namespace qindesign::network;
@@ -114,7 +121,165 @@ class SdStorage : public eos::Storage {
 };
 
 SdStorage storage;
-Bridge bridge(storage);
+
+// ---- Firmware update (browser upload or /eos-follow.hex on the SD card) -----------------------------
+// The new firmware is written to the free flash above the running program (below the 256 KB EEPROM area,
+// see lib/FlasherX), checked, and only then copied over the program by flash_move(), which restarts.
+
+// Every Eos Follow firmware contains this text; an upload without it is refused (wrong program).
+volatile const char kFirmwareId[] = "EOSFOLLOW-FW-T41";
+
+class TeensyUpdater : public eos::FirmwareUpdater {
+ public:
+  bool begin(size_t hexSize, std::string &error) override {
+    reset();
+    bufAddr_ = FLASH_BASE_ADDR + reinterpret_cast<uint32_t>(&_flashimagelen);
+    bufAddr_ = (bufAddr_ + FLASH_SECTOR_SIZE - 1) & ~uint32_t(FLASH_SECTOR_SIZE - 1);
+    bufSize_ = FLASH_BASE_ADDR + FLASH_SIZE - FLASH_RESERVE - bufAddr_;
+    if (hexSize / 3 > bufSize_) {  // hex text is about 2.8 characters per byte
+      error = "file too large";
+      return false;
+    }
+    // Leftovers of an earlier, interrupted upload would make writing fail: erase the buffer first.
+    if (flash_erase_block(bufAddr_, bufSize_) != 0) {
+      error = "could not erase the flash buffer";
+      return false;
+    }
+    active_ = true;
+    return true;
+  }
+
+  bool chunk(const std::string &lines, std::string &error) override {
+    if (!active_) {
+      error = "no upload started";
+      return false;
+    }
+    size_t pos = 0;
+    while (pos < lines.size()) {
+      size_t end = lines.find('\n', pos);
+      if (end == std::string::npos) end = lines.size();
+      std::string line = lines.substr(pos, end - pos);
+      pos = end + 1;
+      while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+      if (line.empty()) continue;
+      if (!record(line, error)) return false;
+    }
+    return true;
+  }
+
+  bool finish(std::string &error) override {
+    if (!active_ || !hex_.eof) {
+      error = "file incomplete (no end record)";
+      return false;
+    }
+    if (hex_.min != FLASH_BASE_ADDR || hex_.max <= hex_.min) {
+      error = "not a Teensy 4.1 program";
+      return false;
+    }
+    size_ = hex_.max - hex_.min;
+    const char *buf = reinterpret_cast<const char *>(bufAddr_);
+    const size_t idLen = sizeof(kFirmwareId) - 1;
+    bool found = false;
+    for (uint32_t i = 0; i + idLen <= size_ && !found; ++i) {
+      found = std::memcmp(buf + i, const_cast<const char *>(kFirmwareId), idLen) == 0;
+    }
+    if (!found) {
+      error = "this is not an Eos Follow firmware";
+      return false;
+    }
+    Serial.printf("Firmware update: %d lines, %lu bytes – ready to install\n", hex_.lines, (unsigned long)size_);
+    return true;
+  }
+
+  void abort() override {
+    if (active_ && hex_.max > hex_.min) flash_erase_block(bufAddr_, hex_.max - hex_.min + FLASH_SECTOR_SIZE);
+    reset();
+  }
+
+  // Copies the checked buffer over the running program and restarts. Does not return.
+  void install() {
+    Serial.println("Installing new firmware – do not unplug");
+    Serial.flush();
+    delay(50);
+    flash_move(FLASH_BASE_ADDR, bufAddr_, size_);
+  }
+
+ private:
+  void reset() {
+    active_ = false;
+    size_ = 0;
+    hex_ = hex_info_t{data_, 0, 0, 0, 0, 0xFFFFFFFF, 0, 0, 0};
+  }
+
+  bool record(const std::string &line, std::string &error) {
+    if (hex_.eof) {
+      error = "data after the end record";
+      return false;
+    }
+    if (line.size() > 600 || parse_hex_line(line.c_str(), data_, &hex_.addr, &hex_.num, &hex_.code) == 0) {
+      error = "bad hex line " + std::to_string(hex_.lines + 1);
+      return false;
+    }
+    if (process_hex_record(&hex_) != 0) {
+      error = "unsupported hex record in line " + std::to_string(hex_.lines + 1);
+      return false;
+    }
+    if (hex_.code == 0) {
+      const uint32_t at = hex_.base + hex_.addr;
+      if (at < FLASH_BASE_ADDR || hex_.max > FLASH_BASE_ADDR + bufSize_) {
+        error = "not a Teensy 4.1 program (address out of range)";
+        return false;
+      }
+      if (flash_write_block(bufAddr_ + at - FLASH_BASE_ADDR, data_, hex_.num) != 0) {
+        error = "flash write error in line " + std::to_string(hex_.lines + 1);
+        return false;
+      }
+    }
+    hex_.lines++;
+    return true;
+  }
+
+  bool active_ = false;
+  uint32_t bufAddr_ = 0, bufSize_ = 0, size_ = 0;
+  hex_info_t hex_{};
+  char data_[256] __attribute__((aligned(8)));
+};
+
+TeensyUpdater updater;
+Bridge bridge(storage, &updater);
+
+// /eos-follow.hex on the SD card: checked and installed at startup. Renamed first (.done / .bad), so a file
+// can never cause a restart loop.
+void updateFromSd() {
+  const char *kPath = "/eos-follow.hex";
+  if (!SD.exists(kPath)) return;
+  File f = SD.open(kPath, FILE_READ);
+  if (!f) return;
+  Serial.println("Firmware update: found /eos-follow.hex on the SD card");
+  std::string error, block, rest;
+  bool ok = updater.begin(f.size(), error);
+  char buf[4096];
+  while (ok && f.available()) {
+    const int n = f.read(buf, sizeof buf);
+    if (n <= 0) break;
+    block = rest + std::string(buf, n);
+    const size_t cut = block.rfind('\n');
+    rest = cut == std::string::npos ? block : block.substr(cut + 1);
+    if (cut != std::string::npos) ok = updater.chunk(block.substr(0, cut + 1), error);
+  }
+  f.close();
+  if (ok && !rest.empty()) ok = updater.chunk(rest, error);
+  if (ok) ok = updater.finish(error);
+  const char *to = ok ? "/eos-follow.hex.done" : "/eos-follow.hex.bad";
+  SD.remove(to);
+  SD.rename(kPath, to);
+  if (!ok) {
+    Serial.printf("Firmware update from SD refused: %s (file renamed to %s)\n", error.c_str(), to);
+    updater.abort();
+    return;
+  }
+  updater.install();
+}
 
 // ---- HTTP clients --------------------------------------------------------
 
@@ -346,8 +511,9 @@ void setup() {
   uint32_t t = millis();
   while (!Serial && millis() - t < 1500) {
   }
-  Serial.printf("Eos Follow bridge %s\n", eos::kFirmwareVersion);
+  Serial.printf("Eos Follow bridge %s (%s)\n", eos::kFirmwareVersion, const_cast<const char *>(kFirmwareId));
   if (!storage.begin()) Serial.println("WARNING: no SD card – notes and channels will not be saved (Eos IP and network settings go to EEPROM)");
+  else updateFromSd();
   Entropy.Initialize();  // hardware random generator: login tokens and password salt
   bridge.begin(millis(), (uint64_t(Entropy.random()) << 32) ^ Entropy.random());
   startNetwork();
@@ -376,5 +542,6 @@ void loop() {
   pollEos(now);
   pollSacn(now);
   bridge.tick(now);
+  if (bridge.installDue(now)) updater.install();
   pollHttp(now);
 }

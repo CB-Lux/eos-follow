@@ -16,7 +16,7 @@
 
 namespace eos {
 
-constexpr const char *kFirmwareVersion = "0.9.0";
+constexpr const char *kFirmwareVersion = "0.10.0";
 constexpr uint16_t kEosTcpPort = 3037;
 
 class Storage {
@@ -29,6 +29,17 @@ class Storage {
   virtual bool available() const { return true; }
 };
 
+// Firmware update target, given by the platform (Teensy). The new firmware arrives as Intel hex text in
+// pieces of whole lines; it is buffered and checked, and only installed by the platform after finish().
+class FirmwareUpdater {
+ public:
+  virtual ~FirmwareUpdater() = default;
+  virtual bool begin(size_t hexSize, std::string &error) = 0;               // prepare (erase) the buffer
+  virtual bool chunk(const std::string &hexLines, std::string &error) = 0;  // whole hex lines
+  virtual bool finish(std::string &error) = 0;  // EOF seen, all lines valid, built for this bridge
+  virtual void abort() = 0;                     // forget the upload, old firmware stays
+};
+
 // Who is calling, from the X-Eos-Follow-Token header.
 enum class Role { Guest, Spot, LightManager, Admin };
 struct Caller {
@@ -39,12 +50,14 @@ struct Caller {
 
 class Bridge {
  public:
-  explicit Bridge(Storage &storage) : storage_(storage) {}
+  explicit Bridge(Storage &storage, FirmwareUpdater *updater = nullptr) : storage_(storage), updater_(updater) {}
 
   // seed: randomness from the platform (hardware RNG on the Teensy) for login tokens and the password salt.
   void begin(uint32_t now, uint64_t seed = 0);
   // Back to admin / password (USB serial "RESET ADMIN" or --reset-admin). Logs out all admin devices.
   void resetAdmin();
+  // True once, shortly after a successful firmware upload: the platform then installs it and restarts.
+  bool installDue(uint32_t now);
   void tick(uint32_t now);
 
   const Config &config() const { return config_; }
@@ -97,11 +110,16 @@ class Bridge {
   int levelPercent(const ChannelConfig &c) const;
   HttpResponse handleApi(const HttpRequest &req, uint32_t now);
   HttpResponse handleAuth(const HttpRequest &req, const Caller &who, uint32_t now);
+  HttpResponse handleFirmware(const HttpRequest &req, const Caller &who, uint32_t now);
   Caller caller(const HttpRequest &req) const;
   std::string newToken();
   void ensureTokens();
 
   Storage &storage_;
+  FirmwareUpdater *updater_;
+  enum class FwState { Idle, Receiving, Ready } fwState_ = FwState::Idle;
+  int fwNext_ = 0;               // next expected chunk number
+  uint32_t fwActivity_ = 0, installAt_ = 0;
   Config config_;
   NotesBook notes_;
   SpotTracker tracker_;

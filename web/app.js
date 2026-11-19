@@ -1141,6 +1141,21 @@ function renderSetup() {
       </div>
       <p class="muted">${t('Forgotten? Connect the bridge by USB and type RESET ADMIN in the serial monitor: back to admin / password.')}</p>
       <div class="edit-bar"><button class="btn primary" id="saveAdmin">${t('Save admin account')}</button></div>
+    </div>
+    <div class="section" id="fwSection">
+      <h2>${t('Firmware update')}</h2>
+      <p>${t('Installed: {v}', { v: `<span class="mono" id="fwVersion">…</span>` })} ·
+        <a class="info-link" href="${REPO_URL}/releases/latest" target="_blank" rel="noopener">${t('Download the latest version (eos-follow-teensy41.hex)')} ↗</a></p>
+      <p class="muted" id="fwInfo">${t('Pick the .hex file and press Update. Notes, settings and users stay. The bridge restarts by itself (about 30 s).')}</p>
+      <div class="edit-bar">
+        <label class="btn" for="fwFile">${t('Choose .hex file…')}</label>
+        <input type="file" id="fwFile" accept=".hex" class="hidden">
+        <span class="mono muted" id="fwName"></span>
+        <button class="btn primary" id="fwStart" disabled>${t('Update')}</button>
+      </div>
+      <div class="progress fw-progress hidden" id="fwProgress"><div></div></div>
+      <p id="fwMsg" role="status"></p>
+      <p class="muted">${t('Also possible without a browser: copy the file to the SD card as eos-follow.hex and restart the bridge.')}</p>
     </div>`)}
     <div class="section">
       <h2>${t('Files &amp; print')}</h2>
@@ -1301,6 +1316,7 @@ function bindUsersSetup() {
       renderSetup();
     } catch (e) { toast(e.message, true); }
   };
+  bindFirmwareSetup();
   $('saveAdmin').onclick = async () => {
     const name = $('admName').value.trim();
     const pass = $('admPass').value;
@@ -1313,6 +1329,101 @@ function bindUsersSetup() {
       await loadConfig();
     } catch (e) { toast(e.message, true); }
   };
+}
+
+// ---- Firmware update (admin) ------------------------------------------------
+// The .hex goes to the bridge in pieces of whole lines; the bridge checks it and only then installs it.
+
+const FW_CHUNK = 60000;  // characters per request (bridge accepts up to 256 KB)
+let fwText = null;
+
+function bindFirmwareSetup() {
+  api('GET', '/api/firmware').then((f) => {
+    if (!$('fwVersion')) return;
+    $('fwVersion').textContent = f.version;
+    if (!f.supported) {
+      $('fwInfo').textContent = t('This bridge runs on a PC: replace the program file to update it.');
+      $('fwSection').querySelectorAll('label[for="fwFile"], #fwStart').forEach((el) => el.classList.add('hidden'));
+    }
+  }).catch(() => {});
+  $('fwFile').onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    fwText = null;
+    $('fwStart').disabled = true;
+    $('fwMsg').textContent = '';
+    if (!f) return;
+    $('fwName').textContent = f.name;
+    const text = await f.text();
+    const lines = text.split(/\r?\n/).filter((l) => l.trim());
+    if (f.size > 4 * 1024 * 1024 || !lines.length || lines.some((l) => l[0] !== ':') || lines[lines.length - 1].trim().toUpperCase() !== ':00000001FF') {
+      $('fwMsg').textContent = t('{file} is not a complete .hex firmware file.', { file: f.name });
+      return;
+    }
+    fwText = lines.join('\n') + '\n';
+    $('fwStart').disabled = false;
+  };
+  $('fwStart').onclick = () => {
+    if (!fwText) return;
+    showDialog(t('Update firmware'), `<p>${t('The bridge installs the new firmware and restarts. Follow screens stop for about 30 s.')}</p>
+      <p><b>${t('Do not unplug the bridge until it is back.')}</b></p>`, t('Update'), async () => { setTimeout(uploadFirmware, 0); });
+  };
+}
+
+async function uploadFirmware() {
+  // Elements are looked up each time: Setup may be redrawn while this runs.
+  const msg = (s) => { const el = $('fwMsg'); if (el) el.textContent = s; else toast(s); };
+  const bar = { classList: { add: (c) => { const b = $('fwProgress'); if (b) b.classList.add(c); }, remove: (c) => { const b = $('fwProgress'); if (b) b.classList.remove(c); } } };
+  const set = (f) => { const b = $('fwProgress'); if (b) b.firstElementChild.style.width = `${Math.round(f * 100)}%`; };
+  const chunks = [];
+  let cur = '';
+  for (const line of fwText.split('\n')) {
+    if (!line) continue;
+    if (cur.length + line.length + 1 > FW_CHUNK) { chunks.push(cur); cur = ''; }
+    cur += line + '\n';
+  }
+  if (cur) chunks.push(cur);
+  if ($('fwStart')) $('fwStart').disabled = true;
+  bar.classList.remove('hidden');
+  set(0);
+  const before = $('fwVersion') ? $('fwVersion').textContent : '';
+  try {
+    msg(t('Preparing…'));
+    await api('POST', '/api/firmware/begin', { size: fwText.length });
+    for (let i = 0; i < chunks.length; i++) {
+      msg(t('Sending {n} %', { n: Math.round((i / chunks.length) * 100) }));
+      await api('POST', `/api/firmware/chunk?n=${i}`, chunks[i]);
+      set((i + 1) / chunks.length);
+    }
+    msg(t('Checking…'));
+    await api('POST', '/api/firmware/finish');
+  } catch (e) {
+    api('POST', '/api/firmware/abort').catch(() => {});
+    msg(t('Update refused: {err}. The old firmware keeps running.', { err: e.message }));
+    if ($('fwStart')) $('fwStart').disabled = false;
+    return;
+  }
+  msg(t('Installing – do not unplug. The bridge restarts…'));
+  bar.classList.add('fw-busy');
+  // Wait until the bridge answers again (it is gone for a few seconds while restarting).
+  const started = Date.now();
+  let wentAway = false;
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 2000));
+    try {
+      const s = await api('GET', '/api/status');
+      if (wentAway || s.uptime < 60) {
+        msg(t('Updated: {from} → {to}. Reloading…', { from: before, to: s.firmware }));
+        setTimeout(() => location.reload(), 1500);
+        return;
+      }
+    } catch { wentAway = true; }
+    if (Date.now() - started > 90000) {
+      msg(t('The bridge has not come back. Check its power, or flash it by USB (Teensy Loader).'));
+      bar.classList.remove('fw-busy');
+      return;
+    }
+  }
 }
 
 function readSetup() {
