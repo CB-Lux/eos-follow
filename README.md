@@ -17,8 +17,6 @@ serves a web page to any phone, tablet or computer, with no app to install:
 `/eos/subscribe`, `/eos/ping`), and everything else is blocked in the firmware. Channel levels are read
 passively from sACN. See [Safety](#safety).
 
-The earlier iOS app is kept on the `ios-app` branch (tag `ios-final`).
-
 ## Hardware
 
 | Part | Notes |

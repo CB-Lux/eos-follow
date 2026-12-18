@@ -11,8 +11,6 @@ Ethernet (or as a PC program). It serves a web UI with four modes:
 - **Edit:** write those steps.
 - **Setup.**
 
-The previous iOS app lives only on branch `ios-app` (tag `ios-final`).
-
 ## Hard rule: the bridge is read-only towards Eos
 
 It may only send `/eos/subscribe`, `/eos/ping` and `/eos/get/...` (no OSC wildcards). Commands, keys, channel
@@ -101,6 +99,6 @@ These come from memory and forum posts. Check them first if data looks wrong, us
   push to GitHub (`CB-Lux/eos-follow`, public, AGPL-3.0-or-later), and tag milestones (`v0.2`, …). Pushing a tag publishes its
   release files. The user wants every version recoverable.
 - 3D case: `hardware/case/eos_follow_case.scad` (OpenSCAD 2021 installed here). After changing it, re-render the STLs and previews (commands in `hardware/case/README.md`) and look at the PNGs.
-- UI mockup (Design canvas, pages "Web bridge" and "iOS (archived)"): https://claude.ai/artifact/Ld4TZCQm4rEqctepVoPUS2. Update it when the UI changes a lot.
-- The user never pays Apple and now targets the Teensy. Don't reintroduce the iOS app or anything that needs
+- UI mockup (Design canvas, page "Web bridge"): https://claude.ai/artifact/Ld4TZCQm4rEqctepVoPUS2. Update it when the UI changes a lot.
+- The user never pays Apple and targets the Teensy. Don't add native app-store apps or anything that needs
   paid services.

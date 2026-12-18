@@ -6,11 +6,6 @@ _Last updated: 2026-12-18_
 
 ---
 
-## Phase A – iOS app (archived)
-- [x] SwiftUI app: cue list + follow, channel levels, settings. Kept on branch `ios-app`, tag `ios-final`
-- [x] UI mockup (iPad, iPhone, Settings): https://claude.ai/artifact/Ld4TZCQm4rEqctepVoPUS2 (page "iOS (archived)")
-- Replaced by the web bridge (no sideloading, works on any device, follow-spot notes)
-
 ## Phase 0 – Bridge foundation ✅
 - [x] Portable core `firmware/lib/EosCore`: OSC/SLIP, Eos parser, sACN receiver, notes, HTTP API
 - [x] Read-only guard: only `/eos/get/…`, `/eos/subscribe`, `/eos/ping` can reach Eos (unit tested)
@@ -118,8 +113,7 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 
 | Version | Date | Notes |
 |---|---|---|
-| v0.1 | 2026-10-28 | iOS app: cue list, follow, channel levels (CI-built IPA) |
-| ios-final | 2026-10-28 | Last iOS version, archived on branch `ios-app` |
+| v0.1 | 2026-10-28 | First prototype (superseded by the web bridge) |
 | v0.2 | 2026-10-28 | Teensy web bridge: read-only Eos, sACN levels, follow-spot notes, 4-mode web UI |
 | v0.2.1 | 2026-10-28 | Same as v0.2 + CI fix so the release contains the firmware (v0.2 has no release files) |
 | v0.2.2 | 2026-11-04 | First Nomad test: full cue list loads (cue index read from argument 0, not the reply address) |
