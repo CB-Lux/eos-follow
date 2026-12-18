@@ -98,7 +98,7 @@ These come from memory and forum posts. Check them first if data looks wrong, us
 ## Workflow
 
 - After every change: update `ROADMAP.md` (tick items, bump "Last updated", version history), commit to `main`,
-  push to GitHub (`CB-Lux/eos-follow`, private), and tag milestones (`v0.2`, …). Pushing a tag publishes its
+  push to GitHub (`CB-Lux/eos-follow`, public, AGPL-3.0-or-later), and tag milestones (`v0.2`, …). Pushing a tag publishes its
   release files. The user wants every version recoverable.
 - 3D case: `hardware/case/eos_follow_case.scad` (OpenSCAD 2021 installed here). After changing it, re-render the STLs and previews (commands in `hardware/case/README.md`) and look at the PNGs.
 - UI mockup (Design canvas, pages "Web bridge" and "iOS (archived)"): https://claude.ai/artifact/Ld4TZCQm4rEqctepVoPUS2. Update it when the UI changes a lot.

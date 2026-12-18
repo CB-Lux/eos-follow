@@ -92,7 +92,7 @@ Setup: Eos OSC enabled, TCP format 1.1 (port 3037); sACN output on.
 - [ ] Fix parsing based on real OSC logs (cue args, patch args)
 - [x] UI languages English / German / French, chosen per device in Setup (defaults to the device language);
   IN/OUT/CHANGE/NOTE and ON/OFF stay English. Setup › Info: version, credits, GitHub link (v0.5), cb-lux.com + contact email (v0.5.1)
-- [ ] Make the GitHub repo `CB-Lux/eos-follow` public so the Info link works for everyone (now private → 404)
+- [x] GitHub repo `CB-Lux/eos-follow` is public (2026-12-18), so the Info link works for everyone
 - [ ] Have a native speaker check the German and French texts on site
 - [x] Per step "With GO" tick box in Edit: GO / IN CUE tag in Show, Follow, print and CSV (label only) (v0.6)
 - [x] Print only in Setup, with a choice of details (GO / in cue, size, colour, intensity, note) (v0.6)
