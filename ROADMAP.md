@@ -2,7 +2,7 @@
 
 Status legend: `[ ]` open · `[x]` done · `[~]` in progress / partly working
 
-_Last updated: 2026-11-19_
+_Last updated: 2026-12-18_
 
 ---
 
@@ -136,3 +136,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.8 | 2026-11-19 | Follow: cue zoom + spot state panel (values carried from earlier cues); Edit: CHANGE with "what changes" dropdowns, shown highlighted |
 | v0.9 | 2026-11-19 | Users: admin (password), light managers, follow-spot users (own spot only), read-only guests; spot count = number of users; RESET ADMIN over USB |
 | v0.10 | 2026-11-19 | Firmware update from the browser (Setup, admin) or from the SD card – no USB needed after this version |
+| v0.10.1 | 2026-12-18 | Open source: AGPL-3.0-or-later (`LICENSE`), license + third-party section in the README |

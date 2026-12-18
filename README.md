@@ -100,3 +100,26 @@ python3 ../tools/fake_eos.py --sacn-target 127.0.0.1 &      # fake console: cues
 The PC program can also run the bridge for real, e.g. on a Raspberry Pi or a laptop.
 
 API reference: [docs/api.md](docs/api.md). Roadmap and test checklist: [ROADMAP.md](ROADMAP.md).
+
+## License
+
+Copyright © 2026 CB-Lux.
+
+Eos Follow is free software: you can redistribute it and/or modify it under the terms of the
+**GNU Affero General Public License, version 3 or (at your option) any later version**
+(SPDX: `AGPL-3.0-or-later`). Full text: [LICENSE](LICENSE).
+
+In short: you may use, study, change and share it, also commercially. If you distribute it, or run a
+modified version that others use over the network, you must offer them the source code under the same license.
+It comes with **no warranty**.
+
+Third-party code:
+
+| Component | License | Used in |
+|---|---|---|
+| [QNEthernet](https://github.com/ssilverman/QNEthernet) (with lwIP) | AGPL-3.0-or-later (lwIP: BSD-3-Clause) | Teensy firmware |
+| [ArduinoJson](https://arduinojson.org) | MIT | all builds |
+| [FlasherX](https://github.com/joepasquariello/FlasherX) (vendored in `firmware/lib/FlasherX`) | Public domain | Teensy firmware |
+| [Unity](https://github.com/ThrowTheSwitch/Unity) | MIT | unit tests only |
+
+ETC and Eos are trademarks of Electronic Theatre Controls, Inc. This project is not affiliated with ETC.
