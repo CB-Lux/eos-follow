@@ -319,6 +319,60 @@ void test_spot_tracker_in_out_in() {
   TEST_ASSERT_EQUAL(0, t.state(0).step);
 }
 
+// A first step marked "in cue" waits for Next; the spot keeps its state until then.
+void test_spot_tracker_first_step_in_cue() {
+  NotesBook book;
+  std::string err;
+  book.setStepsJson("C1", 0, R"({"steps":[{"action":"in"}]})", err);
+  book.setStepsJson("C2", 0, R"({"steps":[{"action":"out","when":"cue"}]})", err);
+  book.setStepsJson("C3", 0, R"({"steps":[{"action":"in","when":"cue"},{"action":"out"}]})", err);
+  book.setStepsJson("C4", 0, R"({"steps":[{"action":"out","when":"go"}]})", err);
+  SpotTracker t;
+  t.cueChanged("C1", book);
+  TEST_ASSERT_TRUE(t.state(0).on);
+  t.cueChanged("C2", book);
+  TEST_ASSERT_EQUAL(-1, t.state(0).step);
+  TEST_ASSERT_TRUE(t.state(0).on);   // OUT not done yet
+  TEST_ASSERT_FALSE(t.prev(0, book));
+  TEST_ASSERT_TRUE(t.next(0, book));
+  TEST_ASSERT_EQUAL(0, t.state(0).step);
+  TEST_ASSERT_FALSE(t.state(0).on);
+  TEST_ASSERT_FALSE(t.next(0, book));
+  t.notesChanged(book);              // an unrelated edit does not undo the step
+  TEST_ASSERT_FALSE(t.state(0).on);
+  TEST_ASSERT_TRUE(t.prev(0, book));
+  TEST_ASSERT_TRUE(t.state(0).on);
+  t.next(0, book);
+  t.reset(0, book);
+  TEST_ASSERT_EQUAL(-1, t.state(0).step);
+  t.next(0, book);
+  t.cueChanged("C3", book);
+  TEST_ASSERT_FALSE(t.state(0).on);  // IN not done yet
+  t.next(0, book);
+  TEST_ASSERT_TRUE(t.state(0).on);
+  t.cueChanged("C4", book);          // with GO: immediately
+  TEST_ASSERT_EQUAL(0, t.state(0).step);
+  TEST_ASSERT_FALSE(t.state(0).on);
+}
+
+// Editing the active cue before the operator has stepped moves the spot to the new start.
+void test_spot_tracker_edit_active_cue() {
+  NotesBook book;
+  std::string err;
+  book.setStepsJson("C1", 0, R"({"steps":[{"action":"in"}]})", err);
+  SpotTracker t;
+  t.cueChanged("C1", book);
+  t.cueChanged("C2", book);          // no steps yet
+  book.setStepsJson("C2", 0, R"({"steps":[{"action":"out","when":"cue"}]})", err);
+  t.notesChanged(book);
+  TEST_ASSERT_EQUAL(-1, t.state(0).step);
+  TEST_ASSERT_TRUE(t.state(0).on);
+  book.setStepsJson("C2", 0, R"({"steps":[{"action":"out","when":"go"}]})", err);
+  t.notesChanged(book);
+  TEST_ASSERT_EQUAL(0, t.state(0).step);
+  TEST_ASSERT_FALSE(t.state(0).on);
+}
+
 void test_channel_file_name() {
   TEST_ASSERT_EQUAL_STRING("Hamlet_Act_1", sanitizeFileName("Hamlet / Act 1").c_str());
   TEST_ASSERT_EQUAL_STRING("default", sanitizeFileName("../../").c_str());
@@ -656,6 +710,8 @@ int main() {
   RUN_TEST(test_sacn_priority);
   RUN_TEST(test_notes_round_trip_and_limits);
   RUN_TEST(test_spot_tracker_in_out_in);
+  RUN_TEST(test_spot_tracker_first_step_in_cue);
+  RUN_TEST(test_spot_tracker_edit_active_cue);
   RUN_TEST(test_channel_file_name);
   RUN_TEST(test_http_parser);
   RUN_TEST(test_config_consoles);

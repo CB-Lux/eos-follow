@@ -164,7 +164,8 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--go); 
 .step .what .meta { font-size: 14px; color: var(--muted); }
 .step.done { opacity: 0.4; }
 .step.current { outline: 3px solid var(--go); background: #14261b; }
-.step.current .what .main { font-size: 26px; }
+.step.current .what .main, .step.upnext .what .main { font-size: 26px; }
+.step.upnext, .zstep.upnext { outline: 2px dashed var(--next); }
 .follow-actions { display: flex; gap: 12px; flex: 1; }
 #followHead { position: sticky; z-index: 6; background: var(--bg); padding: 8px 0; }
 .flist { display: flex; flex-direction: column; gap: 12px; padding-bottom: 120px; }

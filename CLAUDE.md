@@ -70,10 +70,11 @@ CI (`.github/workflows/build.yml`, ubuntu) runs the tests and both builds. It pu
 Key behaviors:
 - **Cue keys.** Notes are keyed by the Eos cue **UID**, falling back to `"list/number"`, so they survive
   renumbering.
-- **Spot steps.** When the active cue changes, each spot resets to step 0. ON/OFF is the spot's state at
+- **Spot steps.** When the active cue changes, each spot resets to step 0, or -1 (nothing done yet) if its first step is `cue`. ON/OFF is the spot's state at
   the start of the cue, updated by the IN/OUT steps reached so far.
 - **With GO / in cue.** Each step may carry `when`: `go` (happens with the Eos GO) or `cue` (later, operator's
-  own timing). Missing: first step = `go`, later = `cue` (`stepWhen()` in `app.js`). Label only, no automatic stepping.
+  own timing). Missing: first step = `go`, later = `cue` (`stepWhen()` in `app.js`). A first step marked `cue` waits
+  for Next, and the spot keeps its state until then. No automatic stepping.
 - **CHANGE steps** only fill the properties that change (target/size/color/intensity); Follow shows just those,
   highlighted. The spot state (panel, zoom) carries each property forward from earlier cues (`spotStateAt()`).
 - **Users.** Admin (`admin`/`password` by default), light managers (all spots) and follow-spot users (name only,

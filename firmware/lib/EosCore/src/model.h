@@ -106,14 +106,15 @@ class NotesBook {
 class SpotTracker {
  public:
   struct State {
-    int step = 0;        // current step index in the active cue
+    int step = 0;        // last step reached in the active cue, -1 = none yet (first step is "in cue")
+    int start = 0;       // where the cue started: 0, or -1 when its first step is "in cue"
     bool on = false;     // spot should be lit
     bool onAtCueStart = false;
   };
 
-  // Active Eos cue changed: every spot starts at its first step.
+  // Active Eos cue changed: every spot starts at its first step, or before it when that step is "in cue".
   void cueChanged(const std::string &key, const NotesBook &book);
-  // Notes edited: keep position, re-evaluate.
+  // Notes edited: keep position (a spot not stepped yet goes to the new start), re-evaluate.
   void notesChanged(const NotesBook &book);
   bool next(int spot, const NotesBook &book);
   bool prev(int spot, const NotesBook &book);

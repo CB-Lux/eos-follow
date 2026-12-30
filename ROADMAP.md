@@ -2,7 +2,7 @@
 
 Status legend: `[ ]` open · `[x]` done · `[~]` in progress / partly working
 
-_Last updated: 2026-12-18_
+_Last updated: 2026-12-30_
 
 ---
 
@@ -72,7 +72,7 @@ Setup: Eos OSC enabled, TCP format 1.1 (port 3037); sACN output on.
 
 **Follow-spot notes**
 - [ ] Edit: add, reorder and delete steps, save; visible live on other devices
-- [ ] Operator screen: steps reset to the first step on every GO; Next/Back; ON/OFF correct
+- [ ] Operator screen: steps reset to the first step on every GO (before it if it is "in cue"); Next/Back; ON/OFF correct
 - [ ] Notes stay on the right cue after renumbering on Eos (UID)
 - [ ] Notes are per show: loading another show file switches notes
 - [ ] Backup download / restore
@@ -90,6 +90,7 @@ Setup: Eos OSC enabled, TCP format 1.1 (port 3037); sACN output on.
 - [x] GitHub repo `CB-Lux/eos-follow` is public (2026-12-18), so the Info link works for everyone
 - [ ] Have a native speaker check the German and French texts on site
 - [x] Per step "With GO" tick box in Edit: GO / IN CUE tag in Show, Follow, print and CSV (label only) (v0.6)
+- [x] A first step "in cue" waits for Next step: the spot state panel and ON/OFF stay until the operator does it (v0.11)
 - [x] Print only in Setup, with a choice of details (GO / in cue, size, colour, intensity, note) (v0.6)
 - [ ] Copy steps from another cue / spot; templates ("IN on X")
 - [x] Print / PDF cue sheets: one spot, every spot one page each, or all spots on one sheet (Setup and Follow) (v0.4)
@@ -131,3 +132,4 @@ Each change is a git commit on `main`. Milestones get a tag. To go back: GitHub 
 | v0.9 | 2026-11-19 | Users: admin (password), light managers, follow-spot users (own spot only), read-only guests; spot count = number of users; RESET ADMIN over USB |
 | v0.10 | 2026-11-19 | Firmware update from the browser (Setup, admin) or from the SD card – no USB needed after this version |
 | v0.10.1 | 2026-12-18 | Open source: AGPL-3.0-or-later (`LICENSE`), license + third-party section in the README |
+| v0.11 | 2026-12-30 | Follow: a first step marked "in cue" (e.g. OUT) no longer happens at the GO; it waits for Next step and the spot info stays until then |

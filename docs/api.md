@@ -26,6 +26,7 @@ On connect: `live` and `levels` snapshots. Then:
  "queries":{"sent":120,"refused":0}}
 ```
 `saved` is false while notes have changes that could not be written (SD card problem; retried every 5 s).
+`spots[].step` = last step reached in the active cue; -1 = none yet (first step is "in cue").
 `spotCount` = number of follow-spot users, or 10 when there are none.
 
 ## Users and permissions
@@ -90,7 +91,8 @@ Channel **address** = Eos absolute address of the intensity: `(universe-1)*512 +
 
 Step: `{"action":"in|out|change|note","target","size","color","intensity","text","when":"go|cue"}` (all but action optional, max 200 chars).
 `when`: `go` = happens with the Eos GO, `cue` = later within the cue (operator's own timing). Missing: the first step
-of a cue counts as `go`, later steps as `cue`. Label only, the operator still steps with Next.
+of a cue counts as `go`, later steps as `cue`. A cue whose first step is
+`cue` starts with `step` = -1 (nothing done, ON/OFF unchanged) until Next. Later steps always wait for Next.
 
 Notes book (`/shows/<show>.json` on the SD card):
 ```json

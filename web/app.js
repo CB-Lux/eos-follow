@@ -476,13 +476,14 @@ function renderFollow() {
       const s = spotInfo(i);
       const st = (l.spots && l.spots[i]) || { step: 0, on: false };
       const steps = stepsFor(activeKey, i);
-      const cur = steps[st.step];
+      const waiting = st.step < 0;  // first step is 'in cue' and not done yet
+      const cur = steps[waiting ? 0 : st.step];
       const next = stepsFor(pendingKey, i)[0];
       return `<div class="ov">
         <div class="top"><span class="spot-chip" style="background:${esc(s.color)}"></span>${esc(s.name)}
           <span class="onoff ${st.on ? 'on' : 'off'}" style="margin-left:auto">${st.on ? 'ON' : 'OFF'}</span></div>
         ${s.op ? `<div class="muted">${esc(s.op)}</div>` : ''}
-        <div>${cur ? `${whenTag(stepWhen(steps, st.step))} <span class="act ${esc(cur.action)}" style="padding:2px 6px;border-radius:4px;font:700 12px var(--mono)">${actionLabel(cur.action)}</span> ${stepMainHtml(cur)} <span class="muted">(${st.step + 1}/${steps.length})</span>` : `<span class="muted">${t('No action in this cue')}</span>`}</div>
+        <div>${cur ? `${waiting ? `<span class="muted">${t('Next step')}:</span> ` : ''}${whenTag(stepWhen(steps, waiting ? 0 : st.step))} <span class="act ${esc(cur.action)}" style="padding:2px 6px;border-radius:4px;font:700 12px var(--mono)">${actionLabel(cur.action)}</span> ${stepMainHtml(cur)} <span class="muted">(${st.step + 1}/${steps.length})</span>` : `<span class="muted">${t('No action in this cue')}</span>`}</div>
         ${next ? `<div class="muted">${t('Standby')}: ${actionLabel(next.action)} ${stepMainHtml(next)}</div>` : ''}
       </div>`;
     }).join('')}</div>`;
@@ -575,6 +576,7 @@ function updateFollowLive() {
     card.querySelectorAll('.step').forEach((li, i) => {
       li.classList.toggle('done', active && i < st.step);
       li.classList.toggle('current', active && i === st.step);
+      li.classList.toggle('upnext', active && st.step < 0 && i === 0);
     });
     const none = card.querySelector('.none');
     if (none) none.textContent = active
@@ -584,9 +586,10 @@ function updateFollowLive() {
   renderSpotState(activeKey, st);
   if (S.zoomKey) renderZoom();
   const steps = stepsFor(activeKey, S.spot);
-  $('prevStep').disabled = st.step === 0;
+  const waits = stepWhen(steps, 0) === 'cue';  // the first step needs Next too
+  $('prevStep').disabled = st.step <= (waits ? -1 : 0);
   $('nextStep').disabled = st.step >= steps.length - 1;
-  document.querySelector('.follow-bar .follow-actions').classList.toggle('hidden', steps.length < 2 || !canEditSpot(S.spot));
+  document.querySelector('.follow-bar .follow-actions').classList.toggle('hidden', (steps.length < 2 && !waits) || !canEditSpot(S.spot));
   updateFollowJump();
 }
 
@@ -656,7 +659,7 @@ function renderZoom() {
       <span class="zs-v">${v ? esc(v.value) : '–'}</span>${v && !v.here ? `<span class="zs-from">${t('from cue {cue}', { cue: esc(v.cue) })}</span>` : ''}</div>`;
   };
   const stepRow = (s, i) => {
-    const cls = isActive ? (i < st.step ? 'done' : i === st.step ? 'current' : '') : '';
+    const cls = isActive ? (i < st.step ? 'done' : i === st.step ? 'current' : st.step < 0 && i === 0 ? 'upnext' : '') : '';
     const lines = SPOT_PROPS.filter(([k]) => s[k]).map(([k, label]) => `<div class="zl"><span class="zs-k">${t(label)}</span> <b class="${s.action === 'change' ? 'chg-v' : ''}">${esc(s[k])}</b></div>`);
     if (s.text) lines.push(`<div class="zl"><span class="zs-k">${t('Note')}</span> ${esc(s.text)}</div>`);
     return `<li class="zstep ${cls}"><div class="zstep-head">${whenTag(stepWhen(steps, i))}<span class="act ${esc(s.action)}">${actionLabel(s.action)}</span></div>

@@ -322,11 +322,16 @@ bool NotesBook::fromJson(const std::string &json, std::string &error) {
 
 // ---- SpotTracker ---------------------------------------------------------
 
+// 0, or -1 when the first step waits for the operator ("in cue").
+static int startStep(const std::vector<Step> &steps) {
+  return !steps.empty() && steps[0].when == "cue" ? -1 : 0;
+}
+
 void SpotTracker::cueChanged(const std::string &key, const NotesBook &book) {
   key_ = key;
   for (int i = 0; i < kSpots; ++i) {
     states_[i].onAtCueStart = states_[i].on;
-    states_[i].step = 0;
+    states_[i].step = states_[i].start = startStep(book.steps(key, i));
     recompute(i, book);
   }
 }
@@ -345,7 +350,7 @@ bool SpotTracker::next(int spot, const NotesBook &book) {
 }
 
 bool SpotTracker::prev(int spot, const NotesBook &book) {
-  if (spot < 0 || spot >= kSpots || states_[spot].step == 0) return false;
+  if (spot < 0 || spot >= kSpots || states_[spot].step <= states_[spot].start) return false;
   states_[spot].step--;
   recompute(spot, book);
   return true;
@@ -353,13 +358,16 @@ bool SpotTracker::prev(int spot, const NotesBook &book) {
 
 void SpotTracker::reset(int spot, const NotesBook &book) {
   if (spot < 0 || spot >= kSpots) return;
-  states_[spot].step = 0;
+  states_[spot].step = startStep(book.steps(key_, spot));
   recompute(spot, book);
 }
 
 void SpotTracker::recompute(int spot, const NotesBook &book) {
   State &s = states_[spot];
   const auto &steps = book.steps(key_, spot);
+  int start = startStep(steps);
+  if (s.step == s.start || s.step < start) s.step = start;
+  s.start = start;
   if (s.step >= static_cast<int>(steps.size())) s.step = steps.empty() ? 0 : static_cast<int>(steps.size()) - 1;
   s.on = s.onAtCueStart;
   for (int i = 0; i <= s.step && i < static_cast<int>(steps.size()); ++i) {
