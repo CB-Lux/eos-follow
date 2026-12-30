@@ -95,6 +95,7 @@ python3 ../tools/fake_eos.py --sacn-target 127.0.0.1 &      # fake console: cues
 ```
 
 `fake_eos.py` prints any message from the bridge that is not a read-only query in red.
+With `--interval 0` you run the cues by hand: Enter = GO, a cue number (`12.5`) = go to that cue, `b` = back.
 The PC program can also run the bridge for real, e.g. on a Raspberry Pi or a laptop.
 
 API reference: [docs/api.md](docs/api.md). Roadmap and test checklist: [ROADMAP.md](ROADMAP.md).

@@ -8,6 +8,7 @@
   query (get / subscribe / ping) in red – the bridge must never send those.
 
 Usage:  python3 tools/fake_eos.py [--port 3037] [--interval 10] [--sacn-target 127.0.0.1]
+With --interval 0 you run the cues by hand: Enter = GO, a cue number (e.g. 12.5) = go to that cue, b = back.
 Standard library only.
 """
 import argparse
@@ -126,9 +127,29 @@ class Console:
         self.broadcast("/eos/out/pending/cue/text", self.cue_text(nxt))
 
     def go(self):
-        self.active = 0 if self.active is None else (self.active + 1) % len(CUES)
-        n, label, up, _ = CUES[self.active]
-        print(f"{GREEN}GO cue {n} – {label}{RESET}")
+        self.run_cue(0 if self.active is None else (self.active + 1) % len(CUES), "GO")
+
+    def command(self, text):
+        """One line typed by the user: empty = GO, b = back, otherwise a cue number."""
+        text = text.strip().lower()
+        if not text:
+            self.go()
+        elif text == "b":
+            if not self.active:
+                print("No previous cue")
+            else:
+                self.run_cue(self.active - 1, "BACK to")
+        else:
+            i = next((i for i, c in enumerate(CUES) if c[0] == text), None)
+            if i is None:
+                print(f"No cue {text}. Cues: {' '.join(c[0] for c in CUES)}")
+            else:
+                self.run_cue(i, "GO TO")
+
+    def run_cue(self, index, verb):
+        self.active = index
+        n, label, up, _ = CUES[index]
+        print(f"{GREEN}{verb} cue {n} – {label}{RESET}")
         random.seed(n)
         target = {ch: random.choice([0, 0, 25, 40, 65, 80, 100]) for ch in list(range(1, 11)) + [21, 22]}
         start = {ch: self.levels[ch] for ch in target}
@@ -227,7 +248,7 @@ def sacn_sender(console, target):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=3037)
-    ap.add_argument("--interval", type=float, default=10, help="seconds between automatic GOs (0 = press Enter)")
+    ap.add_argument("--interval", type=float, default=10, help="seconds between automatic GOs (0 = by hand: Enter = GO, cue number = go to cue, b = back)")
     ap.add_argument("--sacn-target", default=None, help="unicast sACN to this IP instead of multicast 239.255.0.1")
     a = ap.parse_args()
 
@@ -251,9 +272,9 @@ def main():
         while True:
             if a.interval > 0:
                 time.sleep(a.interval)
+                console.go()
             else:
-                input("Enter = GO ")
-            console.go()
+                console.command(input("Enter = GO, cue number = go to cue, b = back: "))
     except KeyboardInterrupt:
         print(f"\nForbidden messages received: {console.forbidden}")
 

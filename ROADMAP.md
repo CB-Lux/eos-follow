@@ -13,6 +13,7 @@ _Last updated: 2026-12-30_
 - [x] Same bridge as a PC program (`pio run -e host`)
 - [x] Web UI: Show · Follow (operator + overview) · Edit · Setup
 - [x] `tools/fake_eos.py`: fake console (cues, GOs, sACN) that flags forbidden messages
+- [x] `fake_eos.py --interval 0`: GO, go to cue and back by hand (2026-12-30)
 - [x] 17 unit tests pass; end-to-end test PC bridge ↔ fake Eos: cues, follow, patch fetch, levels, notes, live updates, 0 forbidden
 - [x] CI on Linux: tests + firmware + PC build → Releases `latest` / `vX.Y`
 - [x] Web UI mockup (Show, Follow phone + iPad – clickable, Overview, Edit, Setup): same canvas, page "Web bridge"
